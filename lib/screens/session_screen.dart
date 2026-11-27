@@ -909,7 +909,9 @@ class _SessionScreenState extends State<SessionScreen>
       children: <Widget>[
         if (snapshot.lastPayouts.isNotEmpty) ...<Widget>[
           Card(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.13),
+            color: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.13),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
