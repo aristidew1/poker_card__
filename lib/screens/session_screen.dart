@@ -35,6 +35,7 @@ class _SessionScreenState extends State<SessionScreen>
     with WidgetsBindingObserver {
   bool _ownCardsVisible = false;
   String? _privacyHandKey;
+  int _lastClientErrorVersion = 0;
 
   Listenable get _session => widget.hostServer ?? widget.clientConnection!;
 
@@ -46,6 +47,35 @@ class _SessionScreenState extends State<SessionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.clientConnection?.addListener(_onClientChanged);
+    _onClientChanged();
+  }
+
+  @override
+  void didUpdateWidget(covariant SessionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clientConnection == widget.clientConnection) return;
+    oldWidget.clientConnection?.removeListener(_onClientChanged);
+    _lastClientErrorVersion = 0;
+    widget.clientConnection?.addListener(_onClientChanged);
+    _onClientChanged();
+  }
+
+  void _onClientChanged() {
+    final client = widget.clientConnection;
+    if (client == null || client.errorVersion == _lastClientErrorVersion) {
+      return;
+    }
+    _lastClientErrorVersion = client.errorVersion;
+    final message = client.errorMessage;
+    if (client.snapshot == null || message == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.clientConnection != client) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    });
   }
 
   @override
@@ -59,6 +89,7 @@ class _SessionScreenState extends State<SessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.hostServer?.dispose();
+    widget.clientConnection?.removeListener(_onClientChanged);
     widget.clientConnection?.dispose();
     super.dispose();
   }
@@ -131,15 +162,45 @@ class _SessionScreenState extends State<SessionScreen>
         ),
         body: snapshot == null
             ? _ConnectingView(client: widget.clientConnection!)
-            : snapshot.phase == GamePhase.waiting
-            ? _buildLobby(snapshot)
-            : _buildGame(snapshot),
+            : _buildTable(snapshot),
         bottomNavigationBar: snapshot == null
             ? null
             : _buildPersistentAction(snapshot),
       );
     },
   );
+
+  Widget _buildTable(GameSnapshot snapshot) {
+    final table = snapshot.phase == GamePhase.waiting
+        ? _buildLobby(snapshot)
+        : _buildGame(snapshot);
+    final client = widget.clientConnection;
+    final rejection = client != null && client.joinRejected
+        ? client.errorMessage
+        : null;
+    if (rejection == null) return table;
+
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Material(
+          color: colors.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                'Reconnexion refusée\n$rejection',
+                style: TextStyle(color: colors.onErrorContainer),
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: table),
+      ],
+    );
+  }
 
   void _syncCardPrivacy(GameSnapshot snapshot) {
     final key =
@@ -1063,9 +1124,36 @@ class _SessionScreenState extends State<SessionScreen>
       case _TableMenu.players:
         await _showPlayersDialog(snapshot);
       case _TableMenu.lobby:
-        _runHost(widget.hostServer!.returnToLobby);
+        await _confirmReturnToLobby(snapshot);
       case _TableMenu.quit:
         await _quit();
+    }
+  }
+
+  Future<void> _confirmReturnToLobby(GameSnapshot snapshot) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Revenir à la salle d'attente ?"),
+        content: Text(
+          snapshot.bettingEnabled
+              ? 'La main en cours sera effacée, les pots seront vidés et tous les joueurs retrouveront leur tapis initial.'
+              : 'La main en cours sera effacée.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('ANNULER'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('REVENIR AU SALON'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      _runHost(widget.hostServer!.returnToLobby);
     }
   }
 

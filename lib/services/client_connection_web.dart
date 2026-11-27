@@ -31,6 +31,7 @@ class ClientConnection extends ChangeNotifier {
   String? _playerId;
   String? _sessionToken;
   String? _errorMessage;
+  int _errorVersion = 0;
   bool _closedByUser = false;
   bool _joinRejected = false;
   int _attempt = 0;
@@ -39,6 +40,8 @@ class ClientConnection extends ChangeNotifier {
   GameSnapshot? get snapshot => _snapshot;
   String? get playerId => _playerId;
   String? get errorMessage => _errorMessage;
+  int get errorVersion => _errorVersion;
+  bool get joinRejected => _joinRejected;
 
   Future<void> connect() async {
     _closedByUser = false;
@@ -134,9 +137,9 @@ class ClientConnection extends ChangeNotifier {
         case MessageType.pong:
           break;
         case MessageType.error:
-          _errorMessage =
-              message.payload['message'] as String? ??
-              'Erreur réseau inconnue.';
+          final reason = message.payload['message'];
+          _errorMessage = reason is String ? reason : 'Erreur réseau inconnue.';
+          _errorVersion += 1;
           if (_status != ClientConnectionStatus.connected) {
             _joinRejected = true;
           }
