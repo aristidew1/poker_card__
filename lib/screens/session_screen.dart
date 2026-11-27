@@ -900,53 +900,11 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   Widget _buildShowdownResult(GameSnapshot snapshot) {
-    if (snapshot.lastPayouts.isNotEmpty) {
-      return Card(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.13),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const Text(
-                'RÉSULTAT DE LA MAIN',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 10),
-              for (final payout in snapshot.lastPayouts)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: <Widget>[
-                      const Icon(Icons.emoji_events_rounded, size: 21),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: Text(
-                          '${snapshot.playerById(payout.playerId)?.name ?? 'Joueur'}${payout.handLabel == null ? '' : ' · ${payout.handLabel}'}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      Text(
-                        '+${payout.amount}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
+    if (snapshot.pendingPots.isEmpty && snapshot.lastPayouts.isEmpty) {
+      return const SizedBox.shrink();
     }
-    if (snapshot.pendingPots.isEmpty) return const SizedBox.shrink();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (var index = 0; index < snapshot.pendingPots.length; index += 1)
           Padding(
@@ -955,6 +913,52 @@ class _SessionScreenState extends State<SessionScreen>
               snapshot,
               snapshot.pendingPots[index],
               index,
+            ),
+          ),
+        if (snapshot.lastPayouts.isNotEmpty)
+          Card(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.13),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Text(
+                    'RÉSULTAT DE LA MAIN',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final payout in snapshot.lastPayouts)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: <Widget>[
+                          const Icon(Icons.emoji_events_rounded, size: 21),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              '${snapshot.playerById(payout.playerId)?.name ?? 'Joueur'}${payout.handLabel == null ? '' : ' · ${payout.handLabel}'}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '+${payout.amount}',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
       ],
