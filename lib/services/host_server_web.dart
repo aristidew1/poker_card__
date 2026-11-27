@@ -16,6 +16,7 @@ class HostServer extends ChangeNotifier {
     int smallBlindAmount = 5,
     int bigBlindAmount = 10,
     int preferredPort = 8765,
+    @visibleForTesting Duration heartbeatInterval = const Duration(seconds: 10),
   }) => throw UnsupportedError(
     'Un navigateur ne peut pas héberger le serveur réseau local. Créez la table depuis l’application Android ou iOS.',
   );
