@@ -400,6 +400,78 @@ void main() {
     );
 
     test(
+      'règle le side pot à la suppression tout en laissant le pot principal confirmable',
+      () {
+        final game = makeGame(3, stack: 200, tableMode: TableMode.chipsOnly);
+        game.players[0].stack = 50;
+        game.players[1].stack = 100;
+        game.players[2].stack = 200;
+        game.startGame();
+
+        var guard = 0;
+        while (!game.bettingRoundComplete) {
+          if (guard++ > 30) fail('Le tour all-in ne se termine pas');
+          final actor = game.players.firstWhere(
+            (player) => player.id == game.actingPlayerId,
+          );
+          if (actor.id == 'p0' || actor.id == 'p1') {
+            game.performBetAction(actor.id, BettingAction.allIn);
+          } else {
+            final actions = game.allowedActionsFor(actor.id);
+            game.performBetAction(
+              actor.id,
+              actions.contains(BettingAction.call)
+                  ? BettingAction.call
+                  : BettingAction.check,
+            );
+          }
+        }
+
+        game.revealFlop();
+        game.revealTurn();
+        game.revealRiver();
+        game.finishHand();
+
+        expect(game.pendingPots.map((pot) => pot.amount), <int>[150, 100]);
+
+        game.markDisconnected('p2');
+        game.removeDisconnectedPlayer('p2');
+
+        expect(game.lastPayouts, hasLength(1));
+        expect(game.lastPayouts.single.playerId, 'p1');
+        expect(game.lastPayouts.single.amount, 100);
+        expect(game.lastPayouts.single.handLabel, 'Dernier joueur en jeu');
+
+        expect(game.pendingPots, hasLength(1));
+        final mainPot = game.pendingPots.single;
+        expect(mainPot.amount, 150);
+        expect(mainPot.eligiblePlayerIds, <String>['p0', 'p1']);
+        expect(game.potAmount, 150);
+        expect(game.newHand, throwsA(isA<GameException>()));
+
+        game.declarePotResult('p0', mainPot.id, wins: true);
+        game.declarePotResult('p1', mainPot.id, wins: false);
+
+        expect(game.pendingPots, isEmpty);
+        expect(game.potAmount, 0);
+        expect(game.players[0].stack, 150);
+        expect(game.players[1].stack, 100);
+        expect(game.players[2].stack, 100);
+        expect(
+          game.players.fold(0, (sum, player) => sum + player.stack),
+          350,
+        );
+        expect(
+          game.lastPayouts.map((p) => (p.playerId, p.amount)).toList(),
+          <(String, int)>[('p1', 100), ('p0', 150)],
+        );
+
+        game.newHand();
+        expect(game.phase, GamePhase.preflop);
+      },
+    );
+
+    test(
       'ne modifie ni les stacks ni lastPayouts si un joueur est supprimé après règlement',
       () {
         final game = makeGame(2, tableMode: TableMode.cardsAndChips)
