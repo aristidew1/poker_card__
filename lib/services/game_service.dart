@@ -25,7 +25,7 @@ class _PendingPot {
   });
 
   final int id;
-  final int amount;
+  int amount;
   final List<String> eligiblePlayerIds;
   final Map<String, bool> declarations = <String, bool>{};
 }
@@ -900,13 +900,19 @@ class GameService extends ChangeNotifier {
           .map((player) => player.id)
           .toList(growable: false);
       if (amount > 0 && eligible.isNotEmpty) {
-        _pendingPots.add(
-          _PendingPot(
-            id: _nextPotId++,
-            amount: amount,
-            eligiblePlayerIds: eligible,
-          ),
-        );
+        final previousPot = _pendingPots.lastOrNull;
+        if (previousPot != null &&
+            listEquals(previousPot.eligiblePlayerIds, eligible)) {
+          previousPot.amount += amount;
+        } else {
+          _pendingPots.add(
+            _PendingPot(
+              id: _nextPotId++,
+              amount: amount,
+              eligiblePlayerIds: eligible,
+            ),
+          );
+        }
       }
     }
     if (_pendingPots.isEmpty) _clearCommittedChips();
