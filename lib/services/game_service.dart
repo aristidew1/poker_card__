@@ -211,25 +211,17 @@ class GameService extends ChangeNotifier {
           _reconcilePendingPotsAfterRemoval(player);
         }
       } else if (bettingEnabled && player.inHand && !player.folded) {
-        final wasActing = _actingPlayerId == player.id;
-        final seatIndex = _players.indexOf(player);
+        final actingSeatIndex = _players.indexWhere(
+          (candidate) => candidate.id == _actingPlayerId,
+        );
+        // Resume at the current actor after an out-of-turn removal.
+        final previousSeatIndex = _actingPlayerId == player.id
+            ? actingSeatIndex
+            : max(-1, actingSeatIndex - 1);
         player.folded = true;
         _needsAction.remove(player.id);
         _canRaise.remove(player.id);
-        if (wasActing) {
-          _afterBetAction(seatIndex);
-        } else {
-          final contenders = handPlayers
-              .where((candidate) => !candidate.folded)
-              .toList(growable: false);
-          if (contenders.length == 1) {
-            _awardFoldWin(contenders.single);
-          } else if (_needsAction.isEmpty) {
-            _canRaise.clear();
-            _actingPlayerId = null;
-            _bettingRoundComplete = true;
-          }
-        }
+        _afterBetAction(previousSeatIndex);
       }
     }
     notifyListeners();
@@ -715,7 +707,7 @@ class GameService extends ChangeNotifier {
     _canRaise
       ..clear()
       ..addAll(_needsAction);
-    _selectFirstActorAfter(_bigBlindPlayerId!);
+    _afterBetAction(_players.indexOf(bigBlind));
   }
 
   void _beginPostflopBettingRound() {
@@ -835,10 +827,27 @@ class GameService extends ChangeNotifier {
       _awardFoldWin(contenders.single);
       return;
     }
-    _needsAction.removeWhere((id) {
-      final player = _playerById(id);
-      return player == null || player.folded || player.allIn || !player.inHand;
-    });
+    final playersWithChips = contenders.where((player) => !player.allIn);
+    if (playersWithChips.length <= 1) {
+      _currentBet = contenders.fold<int>(
+        0,
+        (highestBet, player) => max(highestBet, player.committedThisStreet),
+      );
+      _needsAction.clear();
+      _canRaise.clear();
+      final player = playersWithChips.firstOrNull;
+      if (player != null && player.committedThisStreet < _currentBet) {
+        _needsAction.add(player.id);
+      }
+    } else {
+      _needsAction.removeWhere((id) {
+        final player = _playerById(id);
+        return player == null ||
+            player.folded ||
+            player.allIn ||
+            !player.inHand;
+      });
+    }
     if (_needsAction.isEmpty) {
       _canRaise.clear();
       _actingPlayerId = null;
