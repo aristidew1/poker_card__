@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poker_card/core/network/protocol.dart';
 import 'package:poker_card/models/game_state.dart';
 import 'package:poker_card/models/table_connection.dart';
 import 'package:poker_card/services/client_connection.dart';
@@ -234,6 +237,185 @@ void main() {
       host.dispose();
     }
   });
+
+  test(
+    'un joueur retiré en salle d\'attente peut revenir malgré un ancien jeton en cache',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = await HostServer.start(hostName: 'Host', preferredPort: 0);
+      final info = TableConnectionInfo(
+        host: '127.0.0.1',
+        port: host.port,
+        tableId: host.tableId,
+      );
+      ({String playerId, Future<void> Function() drop})? rawAlice;
+      ClientConnection? returningClient;
+
+      try {
+        rawAlice = await _connectRawClient(host, 'Alice');
+        await _waitUntil(() => host.hostSnapshot.players.length == 2);
+        final firstPlayerId = rawAlice.playerId;
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('${host.tableId}.playerId'), firstPlayerId);
+        expect(prefs.getString('${host.tableId}.sessionToken'), isNotNull);
+
+        await rawAlice.drop();
+        await _waitUntil(
+          () => host.hostSnapshot.playerById(firstPlayerId)?.connected == false,
+        );
+        host.removePlayer(firstPlayerId);
+        expect(host.hostSnapshot.players, hasLength(1));
+        expect(prefs.getString('${host.tableId}.playerId'), firstPlayerId);
+
+        returningClient = ClientConnection(info: info, playerName: 'Alice');
+        await returningClient.connect();
+        await _waitUntil(
+          () =>
+              returningClient!.status == ClientConnectionStatus.connected &&
+              returningClient.snapshot?.players.length == 2,
+        );
+
+        expect(returningClient.joinRejected, isFalse);
+        expect(returningClient.playerId, isNotNull);
+        expect(returningClient.playerId, isNot(firstPlayerId));
+        await _waitUntil(
+          () =>
+              prefs.getString('${host.tableId}.playerId') ==
+              returningClient!.playerId,
+        );
+      } finally {
+        await rawAlice?.drop();
+        if (returningClient != null) {
+          await returningClient.leave();
+          returningClient.dispose();
+        }
+        await host.stop();
+        host.dispose();
+      }
+    },
+  );
+
+  test(
+    'un rejet de reconnexion efface le jeton expiré et permet de rejoindre au retour au salon',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = await HostServer.start(hostName: 'Host', preferredPort: 0);
+      host.game.addPlayer(
+        id: 'bob',
+        sessionToken: 'bob-token',
+        name: 'Bob',
+      );
+      final info = TableConnectionInfo(
+        host: '127.0.0.1',
+        port: host.port,
+        tableId: host.tableId,
+      );
+      ({String playerId, Future<void> Function() drop})? rawAlice;
+      ClientConnection? rejectedClient;
+      ClientConnection? returningClient;
+
+      try {
+        rawAlice = await _connectRawClient(host, 'Alice');
+        await _waitUntil(() => host.hostSnapshot.players.length == 3);
+        final firstPlayerId = rawAlice.playerId;
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('${host.tableId}.playerId'), firstPlayerId);
+        expect(prefs.getString('${host.tableId}.sessionToken'), isNotNull);
+
+        host.startGame();
+        expect(host.hostSnapshot.phase, GamePhase.preflop);
+
+        await rawAlice.drop();
+        await _waitUntil(
+          () => host.hostSnapshot.playerById(firstPlayerId)?.connected == false,
+        );
+        host.removePlayer(firstPlayerId);
+
+        rejectedClient = ClientConnection(info: info, playerName: 'Alice');
+        await rejectedClient.connect();
+        await _waitUntil(
+          () =>
+              rejectedClient!.joinRejected &&
+              rejectedClient.status == ClientConnectionStatus.disconnected,
+        );
+        await _waitUntil(
+          () =>
+              prefs.getString('${host.tableId}.playerId') == null &&
+              prefs.getString('${host.tableId}.sessionToken') == null,
+        );
+
+        expect(rejectedClient.joinRejected, isTrue);
+        expect(rejectedClient.playerId, isNull);
+        expect(prefs.getString('${host.tableId}.playerId'), isNull);
+        expect(prefs.getString('${host.tableId}.sessionToken'), isNull);
+
+        host.returnToLobby();
+        returningClient = ClientConnection(info: info, playerName: 'Alice');
+        await returningClient.connect();
+        await _waitUntil(
+          () =>
+              returningClient!.status == ClientConnectionStatus.connected &&
+              returningClient.snapshot?.phase == GamePhase.waiting &&
+              returningClient.snapshot?.players.length == 3,
+        );
+
+        expect(returningClient.joinRejected, isFalse);
+        expect(returningClient.playerId, isNotNull);
+        expect(returningClient.playerId, isNot(firstPlayerId));
+      } finally {
+        await rawAlice?.drop();
+        if (rejectedClient != null) {
+          await rejectedClient.leave();
+          rejectedClient.dispose();
+        }
+        if (returningClient != null) {
+          await returningClient.leave();
+          returningClient.dispose();
+        }
+        await host.stop();
+        host.dispose();
+      }
+    },
+  );
+}
+
+Future<({String playerId, Future<void> Function() drop})> _connectRawClient(
+  HostServer host,
+  String playerName,
+) async {
+  final socket = await WebSocket.connect('ws://127.0.0.1:${host.port}/ws');
+  final accepted = Completer<Map<String, Object?>>();
+  final subscription = socket.listen((raw) {
+    if (raw is! String || accepted.isCompleted) return;
+    final message = NetworkMessage.fromJson(jsonDecode(raw));
+    if (message.type == MessageType.joinAccepted) {
+      accepted.complete(message.payload);
+    }
+  });
+  socket.add(
+    jsonEncode(
+      NetworkMessage(MessageType.joinTable, <String, Object?>{
+        'tableId': host.tableId,
+        'name': playerName,
+      }).toJson(),
+    ),
+  );
+  final payload = await accepted.future.timeout(const Duration(seconds: 5));
+  final playerId = payload['playerId'] as String;
+  final sessionToken = payload['sessionToken'] as String;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString('${host.tableId}.playerId', playerId);
+  await prefs.setString('${host.tableId}.sessionToken', sessionToken);
+  var dropped = false;
+  return (
+    playerId: playerId,
+    drop: () async {
+      if (dropped) return;
+      dropped = true;
+      await subscription.cancel();
+      await socket.close();
+    },
+  );
 }
 
 Future<void> _waitUntil(bool Function() condition) async {
