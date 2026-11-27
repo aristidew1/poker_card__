@@ -846,4 +846,107 @@ void main() {
       },
     );
   });
+
+  group('Changement de Dealer', () {
+    test(
+      'refuse changeDealer pendant la main à jetons puis l’autorise au showdown',
+      () {
+        final game = makeGame(3, tableMode: TableMode.cardsAndChips)
+          ..startGame();
+        final initialDealerId = game.dealerPlayerId!;
+        final smallBlindId = game.smallBlindPlayerId!;
+        final otherId = game.handPlayers
+            .firstWhere((player) => player.id != initialDealerId)
+            .id;
+        final expectLocked = throwsA(
+          isA<GameException>().having(
+            (e) => e.message,
+            'message',
+            'Le Dealer pourra être corrigé à la fin de la main.',
+          ),
+        );
+
+        expect(() => game.changeDealer(otherId), expectLocked);
+        expect(game.dealerPlayerId, initialDealerId);
+
+        completeRoundPassively(game);
+        game.revealFlop();
+        expect(game.phase, GamePhase.flop);
+        expect(game.actingPlayerId, smallBlindId);
+        expect(() => game.changeDealer(otherId), expectLocked);
+
+        completeRoundPassively(game);
+        game.revealTurn();
+        expect(game.phase, GamePhase.turn);
+        expect(() => game.changeDealer(otherId), expectLocked);
+
+        completeRoundPassively(game);
+        game.revealRiver();
+        expect(game.phase, GamePhase.river);
+        expect(() => game.changeDealer(otherId), expectLocked);
+
+        completeRoundPassively(game);
+        game.finishHand();
+        expect(game.phase, GamePhase.showdown);
+        expect(game.pendingPots, isEmpty);
+
+        game.changeDealer(otherId);
+        expect(game.dealerPlayerId, otherId);
+      },
+    );
+
+    test(
+      'en mode jetons seuls, attend le règlement des pots au showdown',
+      () {
+        final game = makeGame(3, tableMode: TableMode.chipsOnly)..startGame();
+        final initialDealerId = game.dealerPlayerId!;
+        final otherId = game.handPlayers
+            .firstWhere((player) => player.id != initialDealerId)
+            .id;
+        final expectLocked = throwsA(
+          isA<GameException>().having(
+            (e) => e.message,
+            'message',
+            'Le Dealer pourra être corrigé à la fin de la main.',
+          ),
+        );
+
+        expect(() => game.changeDealer(otherId), expectLocked);
+
+        completeRoundPassively(game);
+        finishHandPassively(game);
+        expect(game.phase, GamePhase.showdown);
+        expect(game.pendingPots, hasLength(1));
+
+        expect(() => game.changeDealer(otherId), expectLocked);
+        expect(game.dealerPlayerId, initialDealerId);
+
+        final pot = game.pendingPots.single;
+        game.declarePotResult(
+          pot.eligiblePlayerIds.first,
+          pot.id,
+          wins: true,
+        );
+        for (final playerId in pot.eligiblePlayerIds.skip(1)) {
+          game.declarePotResult(playerId, pot.id, wins: false);
+        }
+        expect(game.pendingPots, isEmpty);
+
+        game.changeDealer(otherId);
+        expect(game.dealerPlayerId, otherId);
+      },
+    );
+
+    test('reste autorisé en pleine main en mode cartes uniquement', () {
+      final game = makeGame(3, tableMode: TableMode.cardsOnly)..startGame();
+      final initialDealerId = game.dealerPlayerId!;
+      final otherId = game.handPlayers
+          .firstWhere((player) => player.id != initialDealerId)
+          .id;
+
+      expect(game.phase, GamePhase.preflop);
+      game.changeDealer(otherId);
+      expect(game.dealerPlayerId, otherId);
+    });
+  });
 }
