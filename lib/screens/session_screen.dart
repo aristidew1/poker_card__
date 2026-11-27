@@ -187,10 +187,14 @@ class _SessionScreenState extends State<SessionScreen>
         ? _buildLobby(snapshot)
         : _buildGame(snapshot);
     final client = widget.clientConnection;
-    final rejection = client != null && client.joinRejected
+    final banner = client == null || client.errorMessage == null
+        ? null
+        : client.joinRejected
+        ? 'Reconnexion refusée\n${client.errorMessage}'
+        : client.hostClosed
         ? client.errorMessage
         : null;
-    if (rejection == null) return table;
+    if (banner == null) return table;
 
     final colors = Theme.of(context).colorScheme;
     return Column(
@@ -203,7 +207,7 @@ class _SessionScreenState extends State<SessionScreen>
             child: Semantics(
               liveRegion: true,
               child: Text(
-                'Reconnexion refusée\n$rejection',
+                banner,
                 style: TextStyle(color: colors.onErrorContainer),
               ),
             ),
