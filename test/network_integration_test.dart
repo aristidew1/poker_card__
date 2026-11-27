@@ -239,6 +239,103 @@ void main() {
   });
 
   test(
+    'un client muet qui ne répond plus aux pings est marqué déconnecté',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = await HostServer.start(
+        hostName: 'Host',
+        preferredPort: 0,
+        heartbeatInterval: const Duration(milliseconds: 200),
+      );
+      // Client WebSocket brut : il rejoint la table puis ne répond jamais aux
+      // pings, comme un téléphone dont le réseau a disparu sans fermeture.
+      final raw = await Socket.connect('127.0.0.1', host.port);
+      raw.listen((_) {}, onError: (_) {}, cancelOnError: true);
+      // Client sain : il répond aux pings et ne doit jamais être éjecté.
+      final healthy = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: host.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+      var healthyEverDisconnected = false;
+      void watchHealthy() {
+        if (host.game.players.any(
+          (player) => player.name == 'Alice' && !player.connected,
+        )) {
+          healthyEverDisconnected = true;
+        }
+      }
+
+      host.game.addListener(watchHealthy);
+
+      try {
+        await healthy.connect();
+        await _waitUntil(
+          () => host.game.players.any(
+            (player) => player.name == 'Alice' && player.connected,
+          ),
+        );
+        raw.write(
+          'GET /ws HTTP/1.1\r\n'
+          'Host: 127.0.0.1:${host.port}\r\n'
+          'Upgrade: websocket\r\n'
+          'Connection: Upgrade\r\n'
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
+          'Sec-WebSocket-Version: 13\r\n\r\n',
+        );
+        raw.add(
+          _maskedTextFrame(
+            jsonEncode(
+              NetworkMessage(MessageType.joinTable, <String, Object?>{
+                'tableId': host.tableId,
+                'name': 'Muet',
+              }).toJson(),
+            ),
+          ),
+        );
+        await _waitUntil(
+          () => host.game.players.any(
+            (player) => player.name == 'Muet' && player.connected,
+          ),
+        );
+
+        await _waitUntil(
+          () => host.game.players.any(
+            (player) => player.name == 'Muet' && !player.connected,
+          ),
+        );
+        // Plusieurs cycles de heartbeat pour le client sain.
+        await Future<void>.delayed(const Duration(seconds: 1));
+        expect(healthyEverDisconnected, isFalse);
+        expect(healthy.status, ClientConnectionStatus.connected);
+        final silent = host.game.players.firstWhere(
+          (player) => player.name == 'Muet',
+        );
+        host.removePlayer(silent.id);
+        expect(
+          host.game.players.any((player) => player.name == 'Muet'),
+          isFalse,
+        );
+      } finally {
+        host.game.removeListener(watchHealthy);
+        raw.destroy();
+        // Fermer d'abord côté Host : une fois son socket terminé, le client ne
+        // reçoit plus aucun message et peut être libéré sans course.
+        await host.stop();
+        host.dispose();
+        await _waitUntil(
+          () => healthy.status != ClientConnectionStatus.connected,
+        );
+        await healthy.leave();
+        healthy.dispose();
+      }
+    },
+  );
+
+  test(
     'un joueur retiré en salle d\'attente peut revenir malgré un ancien jeton en cache',
     () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -443,6 +540,25 @@ void main() {
       }
     },
   );
+}
+
+List<int> _maskedTextFrame(String text) {
+  final payload = utf8.encode(text);
+  const mask = <int>[0x12, 0x34, 0x56, 0x78];
+  final header = <int>[0x81];
+  if (payload.length < 126) {
+    header.add(0x80 | payload.length);
+  } else {
+    header
+      ..add(0x80 | 126)
+      ..add(payload.length >> 8)
+      ..add(payload.length & 0xff);
+  }
+  return <int>[
+    ...header,
+    ...mask,
+    for (var i = 0; i < payload.length; i++) payload[i] ^ mask[i % 4],
+  ];
 }
 
 Future<({String playerId, Future<void> Function() drop})> _connectRawClient(

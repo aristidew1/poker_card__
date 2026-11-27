@@ -191,6 +191,77 @@ void main() {
     },
   );
 
+  testWidgets(
+    'les cartes privées du joueur sont masquées après une relance depuis le salon',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = (await tester.runAsync(
+        () => HostServer.start(hostName: 'Host', preferredPort: 0),
+      ))!;
+      final client = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: host.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+
+      try {
+        await tester.runAsync(() async {
+          await client.connect();
+          await _waitForClient(client, () => client.snapshot != null);
+          host.startGame();
+          await _waitForClient(
+            client,
+            () => client.snapshot?.phase == GamePhase.preflop,
+          );
+        });
+        await tester.pumpWidget(
+          MaterialApp(home: SessionScreen.client(client)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('VOS CARTES · MASQUÉES'), findsOneWidget);
+
+        final showCards = find.text('VOIR MES CARTES');
+        await tester.ensureVisible(showCards);
+        await tester.tap(showCards);
+        await tester.pumpAndSettle();
+        expect(find.text('VOS CARTES'), findsOneWidget);
+
+        await tester.runAsync(() async {
+          host.returnToLobby();
+          await _waitForClient(
+            client,
+            () => client.snapshot?.phase == GamePhase.waiting,
+          );
+        });
+        await tester.pumpAndSettle();
+        expect(
+          find.text('En attente du lancement de la partie'),
+          findsOneWidget,
+        );
+
+        await tester.runAsync(() async {
+          host.startGame();
+          await _waitForClient(
+            client,
+            () => client.snapshot?.phase == GamePhase.preflop,
+          );
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('VOS CARTES · MASQUÉES'), findsOneWidget);
+      } finally {
+        await tester.runAsync(() async {
+          await client.leave();
+          await host.stop();
+        });
+        await tester.pumpWidget(const SizedBox.shrink());
+        host.dispose();
+      }
+    },
+  );
+
   testWidgets('le retour système du Host exige la confirmation de fermeture', (
     tester,
   ) async {
@@ -792,6 +863,168 @@ void main() {
           await client.leave();
           await host.stop();
         });
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
+    'masque Changer le Dealer pendant une main à jetons et l’affiche au showdown',
+    (tester) async {
+      final host = (await tester.runAsync(
+        () => HostServer.start(
+          hostName: 'Host',
+          tableMode: TableMode.cardsAndChips,
+          startingStack: 100,
+          preferredPort: 0,
+        ),
+      ))!;
+
+      try {
+        host.game.addPlayer(id: 'alice', sessionToken: 't1', name: 'Alice');
+        host.startGame();
+
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.host(host)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Changer le Dealer'), findsNothing);
+
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+
+        host.game.performBetAction(
+          host.game.actingPlayerId!,
+          BettingAction.fold,
+        );
+        await tester.pumpAndSettle();
+        expect(host.game.phase, GamePhase.showdown);
+
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Changer le Dealer'), findsOneWidget);
+
+        await tester.tap(find.text('Changer le Dealer'));
+        await tester.pumpAndSettle();
+
+        final targetPlayer = host.game.players.firstWhere(
+          (player) => player.id != host.game.dealerPlayerId,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SimpleDialog),
+            matching: find.text(targetPlayer.name),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(host.game.dealerPlayerId, targetPlayer.id);
+      } finally {
+        await tester.runAsync(host.stop);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
+    'masque Changer le Dealer en jetons seuls tant que des pots restent ouverts',
+    (tester) async {
+      final host = (await tester.runAsync(
+        () => HostServer.start(
+          hostName: 'Host',
+          tableMode: TableMode.chipsOnly,
+          startingStack: 100,
+          preferredPort: 0,
+        ),
+      ))!;
+
+      try {
+        host.game.addPlayer(id: 'alice', sessionToken: 't1', name: 'Alice');
+        host.startGame();
+
+        void completeRound() {
+          while (!host.game.bettingRoundComplete) {
+            final actor = host.game.actingPlayerId!;
+            final actions = host.game.allowedActionsFor(actor);
+            host.game.performBetAction(
+              actor,
+              actions.contains(BettingAction.call)
+                  ? BettingAction.call
+                  : BettingAction.check,
+            );
+          }
+        }
+
+        completeRound();
+        host.revealFlop();
+        completeRound();
+        host.revealTurn();
+        completeRound();
+        host.revealRiver();
+        completeRound();
+        host.finishHand();
+        expect(host.game.phase, GamePhase.showdown);
+        expect(host.game.pendingPots, hasLength(1));
+
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.host(host)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Changer le Dealer'), findsNothing);
+
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+
+        final pot = host.game.pendingPots.single;
+        host.game.declarePotResult(
+          pot.eligiblePlayerIds.first,
+          pot.id,
+          wins: true,
+        );
+        host.game.declarePotResult(
+          pot.eligiblePlayerIds.last,
+          pot.id,
+          wins: false,
+        );
+        await tester.pumpAndSettle();
+        expect(host.game.pendingPots, isEmpty);
+
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Changer le Dealer'), findsOneWidget);
+      } finally {
+        await tester.runAsync(host.stop);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
+    'affiche Changer le Dealer en pleine main en mode cartes uniquement',
+    (tester) async {
+      final host = (await tester.runAsync(
+        () => HostServer.start(
+          hostName: 'Host',
+          tableMode: TableMode.cardsOnly,
+          preferredPort: 0,
+        ),
+      ))!;
+
+      try {
+        host.game.addPlayer(id: 'alice', sessionToken: 't1', name: 'Alice');
+        host.startGame();
+        expect(host.game.phase, GamePhase.preflop);
+
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.host(host)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Changer le Dealer'), findsOneWidget);
+      } finally {
+        await tester.runAsync(host.stop);
         await tester.pumpWidget(const SizedBox.shrink());
       }
     },

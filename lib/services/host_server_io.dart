@@ -16,11 +16,16 @@ class HostServer extends ChangeNotifier {
     required this.game,
     required this.hostPlayerId,
     required this.hostSessionToken,
+    required this.heartbeatInterval,
   });
 
   final GameService game;
   final String hostPlayerId;
   final String hostSessionToken;
+
+  /// Intervalle des pings WebSocket : un client qui ne répond pas avec un pong
+  /// avant le ping suivant est fermé, puis marqué déconnecté.
+  final Duration heartbeatInterval;
   final Map<WebSocket, String> _socketPlayers = <WebSocket, String>{};
   final Map<String, WebSocket> _playerSockets = <String, WebSocket>{};
 
@@ -46,6 +51,7 @@ class HostServer extends ChangeNotifier {
     int smallBlindAmount = 5,
     int bigBlindAmount = 10,
     int preferredPort = 8765,
+    @visibleForTesting Duration heartbeatInterval = const Duration(seconds: 10),
   }) async {
     final resolvedMode = gameKind == GameKind.tarot
         ? TableMode.cardsOnly
@@ -86,6 +92,7 @@ class HostServer extends ChangeNotifier {
       game: game,
       hostPlayerId: hostId,
       hostSessionToken: token,
+      heartbeatInterval: heartbeatInterval,
     );
     await result._start(preferredPort);
     return result;
@@ -131,6 +138,9 @@ class HostServer extends ChangeNotifier {
     }
     try {
       final socket = await WebSocketTransformer.upgrade(request);
+      // Sans pong, dart:io ferme le socket et onDone marque le joueur
+      // déconnecté, même si le réseau a disparu sans fermeture propre.
+      socket.pingInterval = heartbeatInterval;
       socket.listen(
         (data) => _handleSocketData(socket, data),
         onDone: () => _handleSocketClosed(socket),
