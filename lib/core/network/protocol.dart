@@ -1,3 +1,8 @@
+/// Code de fermeture WebSocket applicatif envoyé lorsque le Host ferme
+/// volontairement la table (distinct de 1001 `goingAway`, aussi émis par
+/// `dart:io` lors d’une perte de pong).
+const int hostClosedCloseCode = 4002;
+
 enum MessageType {
   joinTable('JOIN_TABLE'),
   joinAccepted('JOIN_ACCEPTED'),

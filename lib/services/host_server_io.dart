@@ -342,7 +342,7 @@ class HostServer extends ChangeNotifier {
     _playerSockets.clear();
     await Future.wait(
       sockets.map(
-        (socket) => socket.close(WebSocketStatus.goingAway, 'Host fermé'),
+        (socket) => socket.close(hostClosedCloseCode, 'Host fermé'),
       ),
     );
     await _server?.close(force: true);
