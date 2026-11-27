@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/game_state.dart';
+import '../services/game_service.dart';
 import '../services/host_server.dart';
 import 'session_screen.dart';
 
@@ -214,7 +215,14 @@ class _CreateGameScreenState extends State<CreateGameScreen> {
                 TextFormField(
                   controller: _startingStackController,
                   keyboardType: TextInputType.number,
-                  validator: _positiveIntegerValidator,
+                  validator: (value) {
+                    final basic = _positiveIntegerValidator(value);
+                    if (basic != null) return basic;
+                    if (int.parse(value!) > GameService.maxStartingStack) {
+                      return 'Maximum : ${GameService.maxStartingStack} jetons';
+                    }
+                    return null;
+                  },
                   decoration: const InputDecoration(
                     labelText: 'Tapis initial par joueur',
                     prefixIcon: Icon(Icons.account_balance_wallet_outlined),
