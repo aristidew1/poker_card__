@@ -889,7 +889,8 @@ class GameService extends ChangeNotifier {
           .where((player) => player.inHand && !player.folded)
           .map((player) => player.id)
           .toList(growable: false);
-      if (amount > 0 && eligible.isNotEmpty) {
+      if (amount <= 0) continue;
+      if (eligible.isNotEmpty) {
         final previousPot = _pendingPots.lastOrNull;
         if (previousPot != null &&
             listEquals(previousPot.eligiblePlayerIds, eligible)) {
@@ -903,6 +904,8 @@ class GameService extends ChangeNotifier {
             ),
           );
         }
+      } else if (_pendingPots.isNotEmpty) {
+        _pendingPots.last.amount += amount;
       }
     }
     if (_pendingPots.isEmpty) _clearCommittedChips();
