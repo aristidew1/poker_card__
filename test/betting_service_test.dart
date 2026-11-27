@@ -9,6 +9,7 @@ void main() {
     int playerCount, {
     int stack = 1000,
     TableMode tableMode = TableMode.cardsAndChips,
+    int seed = 18,
   }) {
     final game = GameService(
       tableId: 'BETS',
@@ -16,7 +17,7 @@ void main() {
       startingStack: stack,
       smallBlindAmount: 5,
       bigBlindAmount: 10,
-      random: Random(18),
+      random: Random(seed),
     );
     for (var index = 0; index < playerCount; index += 1) {
       game.addPlayer(
@@ -42,6 +43,14 @@ void main() {
             : BettingAction.check,
       );
     }
+  }
+
+  void finishHandPassively(GameService game) {
+    for (final reveal in [game.revealFlop, game.revealTurn, game.revealRiver]) {
+      reveal();
+      completeRoundPassively(game);
+    }
+    game.finishHand();
   }
 
   group('Blinds', () {
@@ -178,6 +187,53 @@ void main() {
 
       expect(record.folded, isTrue);
       expect(game.actingPlayerId, isNot(actor));
+    });
+  });
+
+  group('Attribution des pots après un fold', () {
+    test('la petite blind couchée contribue à un seul pot à valider', () {
+      final game = makeGame(3, tableMode: TableMode.chipsOnly)..startGame();
+      final dealer = game.dealerPlayerId!;
+      final bigBlind = game.bigBlindPlayerId!;
+
+      game.performBetAction(dealer, BettingAction.call);
+      game.performBetAction(game.smallBlindPlayerId!, BettingAction.fold);
+      game.performBetAction(bigBlind, BettingAction.check);
+      finishHandPassively(game);
+
+      expect(game.pendingPots, hasLength(1));
+      final pot = game.pendingPots.single;
+      expect(pot.amount, 25);
+      expect(pot.eligiblePlayerIds, unorderedEquals([dealer, bigBlind]));
+
+      game.declarePotResult(dealer, pot.id, wins: true);
+      game.declarePotResult(bigBlind, pot.id, wins: false);
+      expect(game.pendingPots, isEmpty);
+      expect(game.lastPayouts.single.amount, 25);
+    });
+
+    test('partage 75 jetons à égalité entre trois joueurs', () {
+      // Cette graine donne une quinte flush royale sur le tableau.
+      final game = makeGame(5, seed: 999764)..startGame();
+      final raiser = game.actingPlayerId!;
+
+      game.performBetAction(raiser, BettingAction.raise, raiseTo: 20);
+      final caller = game.actingPlayerId!;
+      game.performBetAction(caller, BettingAction.call);
+      final dealer = game.dealerPlayerId!;
+      game.performBetAction(dealer, BettingAction.call);
+      game.performBetAction(game.smallBlindPlayerId!, BettingAction.fold);
+      game.performBetAction(game.bigBlindPlayerId!, BettingAction.fold);
+      finishHandPassively(game);
+
+      expect(
+        game.board.map((card) => card.code),
+        unorderedEquals(['10H', 'JH', 'QH', 'KH', 'AH']),
+      );
+      expect(
+        {for (final payout in game.lastPayouts) payout.playerId: payout.amount},
+        {raiser: 25, caller: 25, dealer: 25},
+      );
     });
   });
 
