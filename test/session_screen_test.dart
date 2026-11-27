@@ -652,6 +652,87 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'un joueur éliminé en Hold’em voit une bannière au lieu de fausses cartes',
+    (tester) async {
+      final host = (await tester.runAsync(
+        () => HostServer.start(
+          hostName: 'Host',
+          tableMode: TableMode.cardsAndChips,
+          startingStack: 100,
+          preferredPort: 0,
+        ),
+      ))!;
+
+      try {
+        host.game.addPlayer(id: 'p1', sessionToken: 't1', name: 'Alice');
+        host.game.addPlayer(id: 'p2', sessionToken: 't2', name: 'Bob');
+        host.game.players
+                .firstWhere((player) => player.id == host.hostPlayerId)
+                .stack =
+            0;
+        host.startGame();
+        expect(host.hostSnapshot.privateCards, isEmpty);
+
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.host(host)));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Éliminé · plus de jetons, aucune carte pour cette donne'),
+          findsOneWidget,
+        );
+        expect(find.text('VOIR MES CARTES'), findsNothing);
+        expect(find.text('VOS CARTES · MASQUÉES'), findsNothing);
+        expect(find.text('MONTRER MES CARTES À LA TABLE'), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.runAsync(host.stop);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
+    'un joueur absent de la donne de Tarot voit une bannière au lieu d’un jeu vide',
+    (tester) async {
+      final host = (await tester.runAsync(
+        () => HostServer.start(
+          hostName: 'Host',
+          gameKind: GameKind.tarot,
+          preferredPort: 0,
+        ),
+      ))!;
+
+      try {
+        host.game.addPlayer(id: 'p1', sessionToken: 't1', name: 'Alice');
+        host.game.addPlayer(id: 'p2', sessionToken: 't2', name: 'Bob');
+        host.game.addPlayer(id: 'p3', sessionToken: 't3', name: 'Chloé');
+        // Même instantané que celui reçu par un joueur absent à la distribution.
+        host.game.players
+                .firstWhere((player) => player.id == host.hostPlayerId)
+                .connected =
+            false;
+        host.startGame();
+        expect(host.hostSnapshot.privateCards, isEmpty);
+
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.host(host)));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Absent de cette donne · aucune carte reçue'),
+          findsOneWidget,
+        );
+        expect(find.text('VOIR MON JEU'), findsNothing);
+        expect(find.text('VOTRE JEU · MASQUÉ'), findsNothing);
+        expect(find.text('MONTRER MON JEU À LA TABLE'), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.runAsync(host.stop);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
 }
 
 const _homeLabel = 'ACCUEIL';
