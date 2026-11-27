@@ -111,18 +111,21 @@ class PendingPotView {
     required this.amount,
     required this.eligiblePlayerIds,
     this.declarations = const <String, bool>{},
+    this.label,
   });
 
   final int id;
   final int amount;
   final List<String> eligiblePlayerIds;
   final Map<String, bool> declarations;
+  final String? label;
 
   Map<String, Object> toJson() => <String, Object>{
     'id': id,
     'amount': amount,
     'eligiblePlayerIds': eligiblePlayerIds,
     'declarations': declarations,
+    'label': ?label,
   };
 
   factory PendingPotView.fromJson(Object? json) {
@@ -140,6 +143,7 @@ class PendingPotView {
               (key, value) => MapEntry(key.toString(), value == true),
             )
           : const <String, bool>{},
+      label: json['label'] is String ? json['label'] as String : null,
     );
   }
 }

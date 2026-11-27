@@ -961,24 +961,18 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   Widget _buildShowdownResult(GameSnapshot snapshot) {
-    if (snapshot.pendingPots.isEmpty && snapshot.lastPayouts.isEmpty) {
+    if (snapshot.lastPayouts.isEmpty && snapshot.pendingPots.isEmpty) {
       return const SizedBox.shrink();
     }
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (var index = 0; index < snapshot.pendingPots.length; index += 1)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 9),
-            child: _buildPotDeclaration(
-              snapshot,
-              snapshot.pendingPots[index],
-              index,
-            ),
-          ),
-        if (snapshot.lastPayouts.isNotEmpty)
+        if (snapshot.lastPayouts.isNotEmpty) ...<Widget>[
           Card(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.13),
+            color: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.13),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -1022,6 +1016,17 @@ class _SessionScreenState extends State<SessionScreen>
               ),
             ),
           ),
+          if (snapshot.pendingPots.isNotEmpty) const SizedBox(height: 9),
+        ],
+        for (var index = 0; index < snapshot.pendingPots.length; index += 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: _buildPotDeclaration(
+              snapshot,
+              snapshot.pendingPots[index],
+              index,
+            ),
+          ),
       ],
     );
   }
@@ -1033,6 +1038,9 @@ class _SessionScreenState extends State<SessionScreen>
   ) {
     final eligible = pot.eligiblePlayerIds.contains(snapshot.recipientPlayerId);
     final declaration = pot.declarations[snapshot.recipientPlayerId];
+    final potLabel = (pot.label != null && pot.label!.isNotEmpty)
+        ? pot.label!
+        : (index == 0 ? 'POT PRINCIPAL' : 'SIDE POT');
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1040,7 +1048,7 @@ class _SessionScreenState extends State<SessionScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              '${index == 0 ? 'POT PRINCIPAL' : 'SIDE POT'} · ${pot.amount}',
+              '$potLabel · ${pot.amount}',
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 4),
