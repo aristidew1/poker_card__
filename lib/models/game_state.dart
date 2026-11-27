@@ -182,6 +182,7 @@ class GameSnapshot {
     required this.dealerPlayerId,
     required this.privateCards,
     required this.recipientPlayerId,
+    required this.handId,
     required this.handNumber,
     required this.tableMode,
     required this.bettingEnabled,
@@ -212,6 +213,7 @@ class GameSnapshot {
   final String? dealerPlayerId;
   final List<PlayingCard> privateCards;
   final String recipientPlayerId;
+  final int? handId;
   final int handNumber;
   final TableMode tableMode;
   final bool bettingEnabled;
@@ -265,6 +267,7 @@ class GameSnapshot {
     'dealerPlayerId': dealerPlayerId,
     'privateCards': privateCards.map((card) => card.toJson()).toList(),
     'recipientPlayerId': recipientPlayerId,
+    'handId': handId,
     'handNumber': handNumber,
     'tableMode': tableMode.wireName,
     'bettingEnabled': bettingEnabled,
@@ -315,6 +318,7 @@ class GameSnapshot {
           .map(PlayingCard.fromJson)
           .toList(growable: false),
       recipientPlayerId: json['recipientPlayerId'] as String,
+      handId: json['handId'] as int?,
       handNumber: json['handNumber'] as int? ?? 0,
       tableMode: json['tableMode'] == null
           ? (json['bettingEnabled'] == true

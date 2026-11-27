@@ -110,7 +110,7 @@ class HostServer extends ChangeNotifier {
   void revealKitty() => game.revealKitty();
   void finishTarotRound() => game.finishTarotRound();
   void newHand() => game.newHand();
-  void revealOwnCards() => game.revealOwnCards(hostPlayerId);
+  void revealOwnCards(int handId) => game.revealOwnCards(hostPlayerId, handId);
   void revealAllCards() => game.revealAllCards();
   void changeDealer(String playerId) => game.changeDealer(playerId);
   void returnToLobby() => game.returnToLobby();
@@ -160,7 +160,11 @@ class HostServer extends ChangeNotifier {
 
       switch (message.type) {
         case MessageType.revealCards:
-          game.revealOwnCards(playerId);
+          final handId = message.payload['handId'];
+          if (handId is! int) {
+            throw const FormatException('Identifiant de donne invalide');
+          }
+          game.revealOwnCards(playerId, handId);
         case MessageType.betAction:
           final action = BettingAction.fromWire(message.payload['action']);
           final raiseTo = message.payload['raiseTo'];

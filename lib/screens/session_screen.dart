@@ -339,6 +339,7 @@ class _SessionScreenState extends State<SessionScreen>
   Widget _buildHoldemGame(GameSnapshot snapshot) {
     final ownPlayer = snapshot.recipient;
     final alreadyRevealed = ownPlayer?.revealedCards.isNotEmpty == true;
+    final handId = snapshot.handId;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
@@ -490,7 +491,8 @@ class _SessionScreenState extends State<SessionScreen>
               _buildBettingControls(snapshot),
               const SizedBox(height: 12),
             ],
-            if (snapshot.cardsEnabled &&
+            if (handId != null &&
+                snapshot.cardsEnabled &&
                 ownPlayer?.isDealerOnly != true &&
                 !alreadyRevealed)
               OutlinedButton.icon(
@@ -498,10 +500,10 @@ class _SessionScreenState extends State<SessionScreen>
                   minimumSize: const Size.fromHeight(48),
                 ),
                 onPressed: widget.isHost
-                    ? () => _confirmPublicReveal(tarot: false)
+                    ? () => _confirmPublicReveal(handId, tarot: false)
                     : widget.clientConnection!.status ==
                           ClientConnectionStatus.connected
-                    ? () => _confirmPublicReveal(tarot: false)
+                    ? () => _confirmPublicReveal(handId, tarot: false)
                     : null,
                 icon: const Icon(Icons.groups_outlined),
                 label: const Text('MONTRER MES CARTES À LA TABLE'),
@@ -571,6 +573,7 @@ class _SessionScreenState extends State<SessionScreen>
   Widget _buildTarotGame(GameSnapshot snapshot) {
     final ownPlayer = snapshot.recipient;
     final alreadyRevealed = ownPlayer?.revealedCards.isNotEmpty == true;
+    final handId = snapshot.handId;
     final participantCount = snapshot.players
         .where((player) => !player.removed && !player.isDealerOnly)
         .length;
@@ -653,16 +656,16 @@ class _SessionScreenState extends State<SessionScreen>
                 style: TextStyle(color: Colors.white38, fontSize: 12),
               ),
               const SizedBox(height: 18),
-              if (!alreadyRevealed)
+              if (handId != null && !alreadyRevealed)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
                   onPressed: widget.isHost
-                      ? () => _confirmPublicReveal(tarot: true)
+                      ? () => _confirmPublicReveal(handId, tarot: true)
                       : widget.clientConnection!.status ==
                             ClientConnectionStatus.connected
-                      ? () => _confirmPublicReveal(tarot: true)
+                      ? () => _confirmPublicReveal(handId, tarot: true)
                       : null,
                   icon: const Icon(Icons.groups_outlined),
                   label: const Text('MONTRER MON JEU À LA TABLE'),
@@ -832,7 +835,7 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
-  Future<void> _confirmPublicReveal({required bool tarot}) async {
+  Future<void> _confirmPublicReveal(int handId, {required bool tarot}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -853,11 +856,11 @@ class _SessionScreenState extends State<SessionScreen>
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _snapshot?.handId != handId) return;
     if (widget.isHost) {
-      _runHost(widget.hostServer!.revealOwnCards);
+      _runHost(() => widget.hostServer!.revealOwnCards(handId));
     } else {
-      widget.clientConnection!.revealCards();
+      widget.clientConnection!.revealCards(handId);
     }
   }
 

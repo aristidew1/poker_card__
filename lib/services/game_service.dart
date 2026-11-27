@@ -78,6 +78,7 @@ class GameService extends ChangeNotifier {
 
   GamePhase _phase = GamePhase.waiting;
   String? _dealerPlayerId;
+  int _handId = 0; // Continues across returns to the lobby.
   int _handNumber = 0;
   bool _kittyRevealed = false;
   String? _smallBlindPlayerId;
@@ -476,9 +477,12 @@ class GameService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void revealOwnCards(String playerId) {
+  void revealOwnCards(String playerId, int handId) {
     if (_phase == GamePhase.waiting) {
       throw const GameException('Aucune main en cours.');
+    }
+    if (handId != _handId) {
+      throw const GameException('La donne a changé.');
     }
     final player = _playerById(playerId);
     if (player == null || player.removed || player.privateCards.isEmpty) {
@@ -565,6 +569,7 @@ class GameService extends ChangeNotifier {
       dealerPlayerId: _dealerPlayerId,
       privateCards: List.unmodifiable(recipient.privateCards),
       recipientPlayerId: recipientPlayerId,
+      handId: _phase == GamePhase.waiting ? null : _handId,
       handNumber: _handNumber,
       tableMode: tableMode,
       bettingEnabled: bettingEnabled,
@@ -588,6 +593,7 @@ class GameService extends ChangeNotifier {
   }
 
   void _dealFreshHand() {
+    _handId += 1;
     deck.reset();
     _board.clear();
     _burnCards.clear();

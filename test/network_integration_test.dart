@@ -55,6 +55,57 @@ void main() {
     },
   );
 
+  test('le Host refuse de révéler les cartes pour une donne périmée', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final host = await HostServer.start(hostName: 'Host', preferredPort: 0);
+    final client = ClientConnection(
+      info: TableConnectionInfo(
+        host: '127.0.0.1',
+        port: host.port,
+        tableId: host.tableId,
+      ),
+      playerName: 'Alice',
+    );
+
+    try {
+      await client.connect();
+      await _waitUntil(() => client.snapshot?.players.length == 2);
+      host.startGame();
+      await _waitUntil(() => client.snapshot?.phase == GamePhase.preflop);
+      final firstHand = client.snapshot!;
+
+      host.returnToLobby();
+      await _waitUntil(() => client.snapshot?.phase == GamePhase.waiting);
+      host.startGame();
+      await _waitUntil(() => client.snapshot?.phase == GamePhase.preflop);
+      final currentHand = client.snapshot!;
+      expect(currentHand.handNumber, firstHand.handNumber);
+      expect(currentHand.handId, isNot(firstHand.handId));
+
+      client.revealCards(firstHand.handId!);
+      await _waitUntil(() => client.errorMessage != null);
+      expect(client.errorMessage, 'La donne a changé.');
+      expect(
+        host.hostSnapshot.playerById(client.playerId)!.revealedCards,
+        isEmpty,
+      );
+
+      client.revealCards(currentHand.handId!);
+      await _waitUntil(
+        () => client.snapshot!.recipient!.revealedCards.isNotEmpty,
+      );
+      expect(
+        host.hostSnapshot.playerById(client.playerId)!.revealedCards,
+        currentHand.privateCards,
+      );
+    } finally {
+      await client.leave();
+      client.dispose();
+      await host.stop();
+      host.dispose();
+    }
+  });
+
   test('le Tarot et le Host croupier seul traversent le protocole', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final host = await HostServer.start(

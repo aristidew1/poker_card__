@@ -34,7 +34,8 @@ class HostServer extends ChangeNotifier {
   void revealKitty() => throw UnsupportedError('Host Web indisponible');
   void finishTarotRound() => throw UnsupportedError('Host Web indisponible');
   void newHand() => throw UnsupportedError('Host Web indisponible');
-  void revealOwnCards() => throw UnsupportedError('Host Web indisponible');
+  void revealOwnCards(int handId) =>
+      throw UnsupportedError('Host Web indisponible');
   void revealAllCards() => throw UnsupportedError('Host Web indisponible');
   void changeDealer(String playerId) =>
       throw UnsupportedError('Host Web indisponible');

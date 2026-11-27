@@ -158,7 +158,7 @@ void main() {
   test('ne révèle que sur action volontaire puis révèle tout au showdown', () {
     final game = makeGame(3)..startGame();
 
-    game.revealOwnCards('player-1');
+    game.revealOwnCards('player-1', game.snapshotFor('player-1').handId!);
     expect(game.snapshotFor('player-0').players[1].revealedCards, hasLength(2));
     expect(game.snapshotFor('player-0').players[2].revealedCards, isEmpty);
 
