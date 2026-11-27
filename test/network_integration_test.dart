@@ -540,6 +540,75 @@ void main() {
       }
     },
   );
+
+  test(
+    'une perte de pong (code 1001) conserve la session et reconnecte à une table ouverte',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = await HostServer.start(
+        hostName: 'Host',
+        preferredPort: 0,
+        heartbeatInterval: const Duration(milliseconds: 200),
+      );
+      final relay = await _PongDropRelay.start(host.port);
+      final client = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: relay.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+
+      try {
+        await client.connect();
+        await _waitUntil(
+          () =>
+              client.status == ClientConnectionStatus.connected &&
+              client.snapshot != null,
+        );
+
+        host.startGame();
+        await _waitUntil(() => client.snapshot?.phase == GamePhase.preflop);
+
+        final originalPlayerId = client.playerId!;
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('${host.tableId}.playerId'), originalPlayerId);
+        expect(prefs.getString('${host.tableId}.sessionToken'), isNotNull);
+
+        relay.dropServerPings = true;
+        await _waitUntil(
+          () =>
+              relay.observedCloseCode == WebSocketStatus.goingAway &&
+              host.hostSnapshot.playerById(originalPlayerId)?.connected ==
+                  false,
+        );
+
+        await _waitUntil(
+          () =>
+              relay.connectionCount >= 2 &&
+              client.status == ClientConnectionStatus.connected &&
+              host.hostSnapshot.playerById(originalPlayerId)?.connected == true,
+        );
+
+        expect(relay.observedCloseCode, WebSocketStatus.goingAway);
+        expect(client.hostClosed, isFalse);
+        expect(client.joinRejected, isFalse);
+        expect(client.errorMessage, isNull);
+        expect(client.errorVersion, 0);
+        expect(client.playerId, originalPlayerId);
+        expect(client.snapshot?.phase, GamePhase.preflop);
+        expect(prefs.getString('${host.tableId}.playerId'), originalPlayerId);
+        expect(prefs.getString('${host.tableId}.sessionToken'), isNotNull);
+      } finally {
+        await client.leave();
+        client.dispose();
+        await relay.close();
+        await host.stop();
+        host.dispose();
+      }
+    },
+  );
 }
 
 List<int> _maskedTextFrame(String text) {
@@ -607,5 +676,142 @@ Future<void> _waitUntil(bool Function() condition) async {
       throw TimeoutException('Condition réseau non atteinte');
     }
     await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+class _PongDropRelay {
+  _PongDropRelay._(this._server, this._targetPort) {
+    _server.listen(_handleClient, onError: (_) {});
+  }
+
+  final ServerSocket _server;
+  final int _targetPort;
+  final List<Socket> _sockets = <Socket>[];
+  int connectionCount = 0;
+  int? observedCloseCode;
+  bool dropServerPings = false;
+  bool _closed = false;
+
+  int get port => _server.port;
+
+  static Future<_PongDropRelay> start(int targetPort) async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    return _PongDropRelay._(server, targetPort);
+  }
+
+  Future<void> _handleClient(Socket clientSocket) async {
+    if (_closed) {
+      clientSocket.destroy();
+      return;
+    }
+    connectionCount += 1;
+    final inspectFrames = connectionCount == 1;
+    late final Socket serverSocket;
+    try {
+      serverSocket = await Socket.connect('127.0.0.1', _targetPort);
+    } on Object {
+      clientSocket.destroy();
+      return;
+    }
+    _sockets.addAll(<Socket>[clientSocket, serverSocket]);
+
+    clientSocket.listen(
+      serverSocket.add,
+      onDone: () => unawaited(serverSocket.close()),
+      onError: (_) {
+        clientSocket.destroy();
+        serverSocket.destroy();
+      },
+      cancelOnError: true,
+    );
+
+    if (!inspectFrames) {
+      serverSocket.listen(
+        clientSocket.add,
+        onDone: () => unawaited(clientSocket.close()),
+        onError: (_) {
+          clientSocket.destroy();
+          serverSocket.destroy();
+        },
+        cancelOnError: true,
+      );
+      return;
+    }
+
+    final buffer = <int>[];
+    var upgraded = false;
+    serverSocket.listen(
+      (chunk) {
+        buffer.addAll(chunk);
+        if (!upgraded) {
+          final headerEnd = _findHeaderEnd(buffer);
+          if (headerEnd < 0) return;
+          clientSocket.add(buffer.sublist(0, headerEnd));
+          buffer.removeRange(0, headerEnd);
+          upgraded = true;
+        }
+        while (upgraded && buffer.length >= 2) {
+          final b0 = buffer[0];
+          final b1 = buffer[1];
+          final opcode = b0 & 0x0f;
+          final masked = (b1 & 0x80) != 0;
+          var payloadLen = b1 & 0x7f;
+          var headerLen = 2;
+          if (payloadLen == 126) {
+            if (buffer.length < 4) break;
+            payloadLen = (buffer[2] << 8) | buffer[3];
+            headerLen = 4;
+          } else if (payloadLen == 127) {
+            if (buffer.length < 10) break;
+            payloadLen = 0;
+            for (var i = 2; i < 10; i += 1) {
+              payloadLen = (payloadLen << 8) | buffer[i];
+            }
+            headerLen = 10;
+          }
+          if (masked) headerLen += 4;
+          final frameLen = headerLen + payloadLen;
+          if (buffer.length < frameLen) break;
+
+          final frame = buffer.sublist(0, frameLen);
+          buffer.removeRange(0, frameLen);
+          if (opcode == 0x8 && payloadLen >= 2) {
+            observedCloseCode =
+                (frame[headerLen] << 8) | frame[headerLen + 1];
+          }
+          if (opcode == 0x9 && dropServerPings) {
+            continue;
+          }
+          clientSocket.add(frame);
+        }
+      },
+      onDone: () => unawaited(clientSocket.close()),
+      onError: (_) {
+        clientSocket.destroy();
+        serverSocket.destroy();
+      },
+      cancelOnError: true,
+    );
+  }
+
+  static int _findHeaderEnd(List<int> bytes) {
+    for (var i = 0; i <= bytes.length - 4; i += 1) {
+      if (bytes[i] == 13 &&
+          bytes[i + 1] == 10 &&
+          bytes[i + 2] == 13 &&
+          bytes[i + 3] == 10) {
+        return i + 4;
+      }
+    }
+    return -1;
+  }
+
+  Future<void> close() async {
+    _closed = true;
+    for (final socket in _sockets) {
+      socket.destroy();
+    }
+    _sockets.clear();
+    await _server.close();
   }
 }

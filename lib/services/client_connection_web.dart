@@ -20,8 +20,6 @@ enum ClientConnectionStatus {
 class ClientConnection extends ChangeNotifier {
   ClientConnection({required this.info, required this.playerName});
 
-  static const int _goingAwayCloseCode = 1001;
-
   final TableConnectionInfo info;
   final String playerName;
 
@@ -227,7 +225,7 @@ class ClientConnection extends ChangeNotifier {
     if (!_closedByUser &&
         !_joinRejected &&
         !_hostClosed &&
-        closeCode == _goingAwayCloseCode) {
+        closeCode == hostClosedCloseCode) {
       _hostClosed = true;
       _reconnectTimer?.cancel();
       _playerId = null;

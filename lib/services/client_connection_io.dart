@@ -195,7 +195,7 @@ class ClientConnection extends ChangeNotifier {
     if (!_closedByUser &&
         !_joinRejected &&
         !_hostClosed &&
-        closeCode == WebSocketStatus.goingAway) {
+        closeCode == hostClosedCloseCode) {
       _hostClosed = true;
       _reconnectTimer?.cancel();
       _playerId = null;
