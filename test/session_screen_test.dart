@@ -191,6 +191,170 @@ void main() {
     },
   );
 
+  testWidgets('le retour système du Host exige la confirmation de fermeture', (
+    tester,
+  ) async {
+    final host = (await tester.runAsync(
+      () => HostServer.start(hostName: 'Host', preferredPort: 0),
+    ))!;
+
+    try {
+      await _openSession(tester, SessionScreen.host(host));
+      expect(find.text('TABLE ${host.tableId}'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Fermer la table ?'), findsOneWidget);
+      expect(find.text('TABLE ${host.tableId}'), findsOneWidget);
+      expect(host.isRunning, isTrue);
+
+      await tester.tap(find.text('ANNULER'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('TABLE ${host.tableId}'), findsOneWidget);
+      expect(host.isRunning, isTrue);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CONFIRMER'));
+      await _pumpUntil(
+        tester,
+        () => find.byType(SessionScreen).evaluate().isEmpty,
+      );
+      expect(host.isRunning, isFalse);
+      expect(find.byType(SessionScreen), findsNothing);
+    } finally {
+      await tester.runAsync(host.stop);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets(
+    'le retour système du client libère sa place après confirmation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = (await tester.runAsync(
+        () => HostServer.start(hostName: 'Host', preferredPort: 0),
+      ))!;
+      final client = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: host.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+
+      try {
+        await tester.runAsync(() async {
+          await client.connect();
+          await _waitForClient(client, () => client.snapshot != null);
+        });
+        expect(
+          host.game.players.map((player) => player.name),
+          contains('Alice'),
+        );
+        await _openSession(tester, SessionScreen.client(client));
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Quitter la table ?'), findsOneWidget);
+        await tester.tap(find.text('ANNULER'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SessionScreen), findsOneWidget);
+        expect(
+          host.game.players.map((player) => player.name),
+          contains('Alice'),
+        );
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('CONFIRMER'));
+        await _pumpUntil(
+          tester,
+          () => find.byType(SessionScreen).evaluate().isEmpty,
+        );
+        expect(find.byType(SessionScreen), findsNothing);
+        await _pumpUntil(
+          tester,
+          () => !host.game.players.any((player) => player.name == 'Alice'),
+        );
+        final preferences = (await tester.runAsync(
+          SharedPreferences.getInstance,
+        ))!;
+        expect(preferences.getString('${host.tableId}.playerId'), isNull);
+        expect(preferences.getString('${host.tableId}.sessionToken'), isNull);
+      } finally {
+        await tester.runAsync(host.stop);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets('le retour système avant le premier état quitte proprement', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final received = <MessageType>[];
+    final server = (await tester.runAsync(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.transform(WebSocketTransformer()).listen((socket) {
+        socket.listen((raw) {
+          final message = NetworkMessage.fromJson(jsonDecode(raw as String));
+          received.add(message.type);
+          if (message.type != MessageType.joinTable) return;
+          socket.add(
+            jsonEncode(
+              const NetworkMessage(MessageType.joinAccepted, {
+                'playerId': 'alice',
+                'sessionToken': 'alice-token',
+              }).toJson(),
+            ),
+          );
+        });
+      });
+      return server;
+    }))!;
+    final client = ClientConnection(
+      info: TableConnectionInfo(
+        host: '127.0.0.1',
+        port: server.port,
+        tableId: 'TEST',
+      ),
+      playerName: 'Alice',
+    );
+
+    try {
+      await tester.runAsync(() async {
+        await client.connect();
+        final preferences = await SharedPreferences.getInstance();
+        await _waitForClient(client, () => client.playerId == 'alice');
+        while (preferences.getString('TEST.sessionToken') == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      expect(client.snapshot, isNull);
+      await _openSession(tester, SessionScreen.client(client));
+      expect(find.text('LOCAL POKER'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await _pumpUntil(
+        tester,
+        () => find.byType(SessionScreen).evaluate().isEmpty,
+      );
+      expect(find.byType(SessionScreen), findsNothing);
+      await _pumpUntil(tester, () => received.contains(MessageType.leaveTable));
+      final preferences = (await tester.runAsync(
+        SharedPreferences.getInstance,
+      ))!;
+      expect(preferences.getString('TEST.playerId'), isNull);
+      expect(preferences.getString('TEST.sessionToken'), isNull);
+    } finally {
+      await tester.runAsync(() => server.close(force: true));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets(
     'en mode jetons seuls, régler le premier pot garde le pot restant ouvert',
     (tester) async {
@@ -488,6 +652,39 @@ void main() {
       }
     },
   );
+}
+
+const _homeLabel = 'ACCUEIL';
+
+Future<void> _openSession(WidgetTester tester, Widget session) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => session)),
+            child: const Text(_homeLabel),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text(_homeLabel));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(find.byType(SessionScreen), findsOneWidget);
+}
+
+Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
+  for (var i = 0; i < 100 && !condition(); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(condition(), isTrue);
 }
 
 Future<void> _waitForClient(
