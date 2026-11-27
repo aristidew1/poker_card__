@@ -442,13 +442,16 @@ class GameService extends ChangeNotifier {
     final previousDealerIndex = _players.indexWhere(
       (player) => player.id == _dealerPlayerId,
     );
-    final nextDealer = _nextActivePlayer(previousDealerIndex);
     final eligiblePlayers = cardPlayers
         .where(
           (player) => player.connected && (!bettingEnabled || player.stack > 0),
         )
-        .length;
-    if (nextDealer == null || eligiblePlayers < minPlayers) {
+        .toList(growable: false);
+    final nextDealer = _selectNextDealer(
+      previousDealerIndex: previousDealerIndex,
+      eligiblePlayers: eligiblePlayers,
+    );
+    if (nextDealer == null || eligiblePlayers.length < minPlayers) {
       throw GameException(
         'Il faut au moins $minPlayers joueurs pour une nouvelle donne.',
       );
@@ -1122,6 +1125,25 @@ class GameService extends ChangeNotifier {
     if (bettingEnabled && !_bettingRoundComplete) {
       throw const GameException('Le tour de mise doit être terminé.');
     }
+  }
+
+  PlayerRecord? _selectNextDealer({
+    required int previousDealerIndex,
+    required List<PlayerRecord> eligiblePlayers,
+  }) {
+    // Règle TDA 36-C : en passant de >=3 joueurs à 2, le joueur qui vient
+    // de payer la grosse blind reçoit le bouton s'il participe encore.
+    if (gameKind == GameKind.holdem &&
+        handPlayers.length >= 3 &&
+        eligiblePlayers.length == 2 &&
+        _bigBlindPlayerId != null) {
+      for (final player in eligiblePlayers) {
+        if (player.id == _bigBlindPlayerId) {
+          return player;
+        }
+      }
+    }
+    return _nextActivePlayer(previousDealerIndex);
   }
 
   PlayerRecord? _nextActivePlayer(int previousIndex) {
