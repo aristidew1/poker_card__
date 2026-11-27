@@ -64,6 +64,7 @@ class HostServer extends ChangeNotifier {
     }
     if (resolvedMode.bettingEnabled &&
         (startingStack <= 0 ||
+            startingStack > GameService.maxStartingStack ||
             smallBlindAmount <= 0 ||
             bigBlindAmount < smallBlindAmount ||
             bigBlindAmount > startingStack)) {

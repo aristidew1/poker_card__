@@ -52,12 +52,18 @@ class GameService extends ChangeNotifier {
        deck = DeckService(gameKind: gameKind, random: random) {
     if (this.bettingEnabled &&
         (startingStack <= 0 ||
+            startingStack > maxStartingStack ||
             smallBlindAmount <= 0 ||
             bigBlindAmount < smallBlindAmount ||
             bigBlindAmount > startingStack)) {
       throw ArgumentError('Configuration des jetons invalide.');
     }
   }
+
+  // Keep chip counts exact in Web clients. The minimum raise target adds
+  // two amounts that can each be as large as the table's total chips.
+  static final int maxStartingStack =
+      9_007_199_254_740_991 ~/ (2 * GameKind.holdem.maxPlayers);
 
   final String tableId;
   final GameKind gameKind;

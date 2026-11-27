@@ -53,6 +53,52 @@ void main() {
     game.finishHand();
   }
 
+  group('Tapis initial', () {
+    const maximum = 450_359_962_737_049;
+
+    test(
+      'refuse un tapis initial supérieur à la borne dans les deux modes',
+      () {
+        for (final mode in [TableMode.chipsOnly, TableMode.cardsAndChips]) {
+          expect(
+            () => makeGame(2, stack: maximum + 1, tableMode: mode),
+            throwsArgumentError,
+            reason: mode.name,
+          );
+        }
+      },
+    );
+
+    test('règle intégralement le pot avec dix tapis initiaux maximaux', () {
+      final game = makeGame(10, stack: maximum, tableMode: TableMode.chipsOnly)
+        ..startGame();
+      final winnerId = game.actingPlayerId!;
+      game.performBetAction(winnerId, BettingAction.allIn);
+
+      final response = game.snapshotFor(game.actingPlayerId!);
+      expect(response.callAmount, maximum);
+      expect(response.minRaiseTo, isNull);
+      expect(response.allowedActions, isNot(contains(BettingAction.raise)));
+      completeRoundPassively(game);
+
+      const total = 4_503_599_627_370_490;
+      expect(game.potAmount, total);
+      finishHandPassively(game);
+      final pot = game.pendingPots.single;
+      expect(pot.amount, total);
+      for (final playerId in pot.eligiblePlayerIds) {
+        game.declarePotResult(playerId, pot.id, wins: playerId == winnerId);
+      }
+
+      expect(game.potAmount, 0);
+      expect(game.lastPayouts.single.amount, total);
+      expect(
+        game.players.firstWhere((player) => player.id == winnerId).stack,
+        total,
+      );
+    });
+  });
+
   group('Blinds', () {
     test('place SB et BB après le Dealer à trois joueurs', () {
       final game = makeGame(3)..startGame();
