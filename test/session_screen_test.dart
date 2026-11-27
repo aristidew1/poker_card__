@@ -733,6 +733,69 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'affiche la fermeture de la table quand le Host arrête le serveur',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = (await tester.runAsync(
+        () => HostServer.start(hostName: 'Host', preferredPort: 0),
+      ))!;
+      final client = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: host.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+
+      try {
+        await tester.runAsync(() async {
+          await client.connect();
+          await _waitForClient(
+            client,
+            () =>
+                client.status == ClientConnectionStatus.connected &&
+                client.snapshot != null,
+          );
+        });
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.client(client)));
+        await tester.pumpAndSettle();
+        expect(find.text('Connecté'), findsOneWidget);
+
+        await tester.runAsync(() async {
+          await host.stop();
+          await _waitForClient(
+            client,
+            () => client.status == ClientConnectionStatus.disconnected,
+          );
+        });
+        await tester.pumpAndSettle();
+
+        expect(
+          find.widgetWithText(SnackBar, 'Le Host a fermé la table.'),
+          findsOneWidget,
+        );
+
+        final messenger = tester.state<ScaffoldMessengerState>(
+          find.byType(ScaffoldMessenger),
+        );
+        messenger.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Le Host a fermé la table.'), findsOneWidget);
+        expect(find.text('Déconnecté'), findsOneWidget);
+        expect(find.text('Reconnexion…'), findsNothing);
+      } finally {
+        await tester.runAsync(() async {
+          await client.leave();
+          await host.stop();
+        });
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
 }
 
 const _homeLabel = 'ACCUEIL';

@@ -33,6 +33,7 @@ class ClientConnection extends ChangeNotifier {
   int _errorVersion = 0;
   bool _closedByUser = false;
   bool _joinRejected = false;
+  bool _hostClosed = false;
   int _attempt = 0;
 
   ClientConnectionStatus get status => _status;
@@ -41,10 +42,12 @@ class ClientConnection extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   int get errorVersion => _errorVersion;
   bool get joinRejected => _joinRejected;
+  bool get hostClosed => _hostClosed;
 
   Future<void> connect() async {
     _closedByUser = false;
     _joinRejected = false;
+    _hostClosed = false;
     final preferences = await SharedPreferences.getInstance();
     _playerId = preferences.getString('${info.tableId}.playerId');
     _sessionToken = preferences.getString('${info.tableId}.sessionToken');
@@ -52,7 +55,7 @@ class ClientConnection extends ChangeNotifier {
   }
 
   Future<void> _open() async {
-    if (_closedByUser || _joinRejected) return;
+    if (_closedByUser || _joinRejected || _hostClosed) return;
     _setStatus(
       _attempt == 0
           ? ClientConnectionStatus.connecting
@@ -62,15 +65,15 @@ class ClientConnection extends ChangeNotifier {
       final socket = await WebSocket.connect(
         'ws://${info.host}:${info.port}/ws',
       ).timeout(const Duration(seconds: 7));
-      if (_closedByUser) {
+      if (_closedByUser || _joinRejected || _hostClosed) {
         await socket.close();
         return;
       }
       _socket = socket;
       socket.listen(
         _handleData,
-        onDone: _handleClosed,
-        onError: (_) => _handleClosed(),
+        onDone: () => _handleClosed(socket),
+        onError: (_) => _handleClosed(socket),
         cancelOnError: true,
       );
       _send(
@@ -184,10 +187,27 @@ class ClientConnection extends ChangeNotifier {
     await preferences.remove('${info.tableId}.sessionToken');
   }
 
-  void _handleClosed() {
+  void _handleClosed(WebSocket socket) {
+    if (_socket != null && _socket != socket) return;
+    final closeCode = socket.closeCode;
     _socket = null;
     _pingTimer?.cancel();
-    if (_closedByUser || _joinRejected) {
+    if (!_closedByUser &&
+        !_joinRejected &&
+        !_hostClosed &&
+        closeCode == WebSocketStatus.goingAway) {
+      _hostClosed = true;
+      _reconnectTimer?.cancel();
+      _playerId = null;
+      _sessionToken = null;
+      unawaited(_clearSession());
+      _errorMessage = 'Le Host a fermé la table.';
+      _errorVersion += 1;
+      _status = ClientConnectionStatus.disconnected;
+      notifyListeners();
+      return;
+    }
+    if (_closedByUser || _joinRejected || _hostClosed) {
       _setStatus(ClientConnectionStatus.disconnected);
     } else {
       _scheduleReconnect();
@@ -195,7 +215,10 @@ class ClientConnection extends ChangeNotifier {
   }
 
   void _scheduleReconnect() {
-    if (_closedByUser || _joinRejected || _reconnectTimer?.isActive == true) {
+    if (_closedByUser ||
+        _joinRejected ||
+        _hostClosed ||
+        _reconnectTimer?.isActive == true) {
       return;
     }
     _attempt += 1;

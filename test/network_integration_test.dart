@@ -377,6 +377,72 @@ void main() {
       }
     },
   );
+
+  test(
+    'la fermeture de la table par le Host déconnecte le client sans reconnexion',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = await HostServer.start(hostName: 'Host', preferredPort: 0);
+      final client = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: host.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+      final statuses = <ClientConnectionStatus>[];
+      ClientConnectionStatus? lastRecorded;
+      void recordStatus() {
+        if (client.status != lastRecorded) {
+          lastRecorded = client.status;
+          statuses.add(client.status);
+        }
+      }
+
+      try {
+        await client.connect();
+        await _waitUntil(
+          () =>
+              client.status == ClientConnectionStatus.connected &&
+              client.snapshot != null,
+        );
+        lastRecorded = client.status;
+        client.addListener(recordStatus);
+
+        await host.stop();
+        await _waitUntil(
+          () => client.status == ClientConnectionStatus.disconnected,
+        );
+
+        expect(client.status, ClientConnectionStatus.disconnected);
+        expect(client.errorMessage, 'Le Host a fermé la table.');
+        expect(client.errorVersion, 1);
+        expect(client.joinRejected, isFalse);
+        expect(client.hostClosed, isTrue);
+        expect(statuses, <ClientConnectionStatus>[
+          ClientConnectionStatus.disconnected,
+        ]);
+
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        expect(client.status, ClientConnectionStatus.disconnected);
+        expect(statuses, <ClientConnectionStatus>[
+          ClientConnectionStatus.disconnected,
+        ]);
+        expect(client.errorVersion, 1);
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('${host.tableId}.playerId'), isNull);
+        expect(prefs.getString('${host.tableId}.sessionToken'), isNull);
+      } finally {
+        client.removeListener(recordStatus);
+        await client.leave();
+        client.dispose();
+        await host.stop();
+        host.dispose();
+      }
+    },
+  );
 }
 
 Future<({String playerId, Future<void> Function() drop})> _connectRawClient(
