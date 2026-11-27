@@ -393,6 +393,51 @@ void main() {
   });
 
   group('All-in et side pots', () {
+    test('attribue automatiquement le side pot au seul joueur éligible', () {
+      final game = makeGame(3, stack: 300, tableMode: TableMode.chipsOnly)
+        ..startGame();
+      final a = game.dealerPlayerId!;
+      final b = game.smallBlindPlayerId!;
+      final c = game.bigBlindPlayerId!;
+      game.players.firstWhere((player) => player.id == a).stack = 50;
+
+      game.performBetAction(a, BettingAction.allIn);
+      game.performBetAction(b, BettingAction.raise, raiseTo: 150);
+      game.performBetAction(c, BettingAction.call);
+
+      game.revealFlop();
+      game.performBetAction(b, BettingAction.raise, raiseTo: 100);
+      game.performBetAction(c, BettingAction.fold);
+      game.revealTurn();
+      game.revealRiver();
+      game.finishHand();
+
+      expect(game.pendingPots, hasLength(1));
+      final mainPot = game.pendingPots.single;
+      expect(mainPot.label, 'POT PRINCIPAL');
+      expect(mainPot.amount, 150);
+      expect(mainPot.eligiblePlayerIds, unorderedEquals([a, b]));
+      expect(game.potAmount, 150);
+
+      final sidePayout = game.lastPayouts.single;
+      expect(sidePayout.playerId, b);
+      expect(sidePayout.amount, 200);
+      expect(sidePayout.handLabel, 'Dernier joueur en jeu');
+      // B récupère aussi sa mise de 100 non suivie au flop.
+      expect(game.snapshotFor(b).playerById(b)!.stack, 350);
+
+      game.declarePotResult(a, mainPot.id, wins: true);
+      game.declarePotResult(b, mainPot.id, wins: false);
+
+      expect(game.pendingPots, isEmpty);
+      expect(game.potAmount, 0);
+      expect(game.snapshotFor(a).playerById(a)!.stack, 150);
+      expect(game.snapshotFor(b).playerById(b)!.stack, 350);
+      expect(game.snapshotFor(c).playerById(c)!.stack, 150);
+      game.newHand();
+      expect(game.phase, GamePhase.preflop);
+    });
+
     test('construit et attribue correctement deux pots', () {
       final game = makeGame(3, stack: 200, tableMode: TableMode.chipsOnly);
       game.players[0].stack = 50;
