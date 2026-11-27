@@ -20,11 +20,13 @@ class GameException implements Exception {
 class _PendingPot {
   _PendingPot({
     required this.id,
+    required this.label,
     required this.amount,
     required this.eligiblePlayerIds,
   });
 
   final int id;
+  final String label;
   final int amount;
   final List<String> eligiblePlayerIds;
   final Map<String, bool> declarations = <String, bool>{};
@@ -119,6 +121,7 @@ class GameService extends ChangeNotifier {
       .map(
         (pot) => PendingPotView(
           id: pot.id,
+          label: pot.label,
           amount: pot.amount,
           eligiblePlayerIds: List.unmodifiable(pot.eligiblePlayerIds),
           declarations: Map.unmodifiable(pot.declarations),
@@ -884,6 +887,7 @@ class GameService extends ChangeNotifier {
             .toSet()
             .toList()
           ..sort();
+    final rawPots = <({int amount, List<String> eligible})>[];
     var previousLevel = 0;
     for (final level in levels) {
       final contributors = _players
@@ -900,14 +904,25 @@ class GameService extends ChangeNotifier {
           .map((player) => player.id)
           .toList(growable: false);
       if (amount > 0 && eligible.isNotEmpty) {
-        _pendingPots.add(
-          _PendingPot(
-            id: _nextPotId++,
-            amount: amount,
-            eligiblePlayerIds: eligible,
-          ),
-        );
+        rawPots.add((amount: amount, eligible: eligible));
       }
+    }
+    final sidePotCount = max(0, rawPots.length - 1);
+    for (var index = 0; index < rawPots.length; index += 1) {
+      final raw = rawPots[index];
+      final label = index == 0
+          ? 'POT PRINCIPAL'
+          : sidePotCount == 1
+          ? 'SIDE POT'
+          : 'SIDE POT $index';
+      _pendingPots.add(
+        _PendingPot(
+          id: _nextPotId++,
+          label: label,
+          amount: raw.amount,
+          eligiblePlayerIds: raw.eligible,
+        ),
+      );
     }
     if (_pendingPots.isEmpty) _clearCommittedChips();
   }

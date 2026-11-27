@@ -975,6 +975,9 @@ class _SessionScreenState extends State<SessionScreen>
   ) {
     final eligible = pot.eligiblePlayerIds.contains(snapshot.recipientPlayerId);
     final declaration = pot.declarations[snapshot.recipientPlayerId];
+    final potLabel = (pot.label != null && pot.label!.isNotEmpty)
+        ? pot.label!
+        : (index == 0 ? 'POT PRINCIPAL' : 'SIDE POT');
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -982,7 +985,7 @@ class _SessionScreenState extends State<SessionScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              '${index == 0 ? 'POT PRINCIPAL' : 'SIDE POT'} · ${pot.amount}',
+              '$potLabel · ${pot.amount}',
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 4),

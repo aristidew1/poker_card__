@@ -63,6 +63,8 @@ void main() {
 
         expect(find.text('JE GAGNE'), findsNWidgets(2));
         expect(find.text('JE NE GAGNE PAS'), findsNWidgets(2));
+        expect(find.text('POT PRINCIPAL · 150'), findsOneWidget);
+        expect(find.text('SIDE POT · 100'), findsOneWidget);
         expect(
           tester
               .widget<ElevatedButton>(
@@ -86,6 +88,9 @@ void main() {
           ),
           findsOneWidget,
         );
+        expect(find.text('POT PRINCIPAL · 150'), findsNothing);
+        expect(find.text('POT PRINCIPAL · 100'), findsNothing);
+        expect(find.text('SIDE POT · 100'), findsOneWidget);
         expect(find.text('0/2 joueurs ont confirmé'), findsOneWidget);
         expect(find.text('JE GAGNE'), findsOneWidget);
         expect(find.text('JE NE GAGNE PAS'), findsOneWidget);
@@ -102,6 +107,7 @@ void main() {
         await tester.tap(find.text('JE GAGNE'));
         await tester.pump();
 
+        expect(find.text('SIDE POT · 100'), findsOneWidget);
         expect(find.text('✓ Vous vous déclarez gagnant'), findsOneWidget);
         expect(find.text('1/2 joueurs ont confirmé'), findsOneWidget);
 
@@ -110,6 +116,8 @@ void main() {
 
         expect(find.text('+150'), findsOneWidget);
         expect(find.text('+100'), findsOneWidget);
+        expect(find.text('SIDE POT · 100'), findsNothing);
+        expect(find.text('POT PRINCIPAL · 150'), findsNothing);
         expect(find.text('JE GAGNE'), findsNothing);
         expect(
           tester

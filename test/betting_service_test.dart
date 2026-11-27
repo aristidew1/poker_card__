@@ -217,9 +217,14 @@ void main() {
       expect(game.pendingPots.map((pot) => pot.amount), <int>[150, 100]);
       final mainPot = game.pendingPots.first;
       final sidePot = game.pendingPots.last;
+      expect(mainPot.label, 'POT PRINCIPAL');
+      expect(sidePot.label, 'SIDE POT');
       game.declarePotResult('p0', mainPot.id, wins: true);
       game.declarePotResult('p1', mainPot.id, wins: false);
       game.declarePotResult('p2', mainPot.id, wins: false);
+      expect(game.pendingPots.single.label, 'SIDE POT');
+      final wireSnapshot = GameSnapshot.fromJson(game.snapshotFor('p1').toJson());
+      expect(wireSnapshot.pendingPots.single.label, 'SIDE POT');
       game.declarePotResult('p1', sidePot.id, wins: true);
       game.declarePotResult('p2', sidePot.id, wins: false);
 
