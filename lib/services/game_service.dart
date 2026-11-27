@@ -460,6 +460,16 @@ class GameService extends ChangeNotifier {
   }
 
   void changeDealer(String playerId) {
+    if (bettingEnabled &&
+        (_phase == GamePhase.preflop ||
+            _phase == GamePhase.flop ||
+            _phase == GamePhase.turn ||
+            _phase == GamePhase.river ||
+            _pendingPots.isNotEmpty)) {
+      throw const GameException(
+        'Le Dealer pourra être corrigé à la fin de la main.',
+      );
+    }
     final player = _playerById(playerId);
     if (player == null ||
         player.removed ||

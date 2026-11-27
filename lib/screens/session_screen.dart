@@ -131,7 +131,7 @@ class _SessionScreenState extends State<SessionScreen>
                 PopupMenuButton<_TableMenu>(
                   onSelected: (value) => _handleMenu(value, snapshot),
                   itemBuilder: (context) => <PopupMenuEntry<_TableMenu>>[
-                    if (widget.isHost && snapshot.phase != GamePhase.waiting)
+                    if (widget.isHost && _canChangeDealer(snapshot))
                       PopupMenuItem(
                         value: _TableMenu.dealer,
                         child: Text(
@@ -1141,6 +1141,12 @@ class _SessionScreenState extends State<SessionScreen>
       ).showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
+
+  bool _canChangeDealer(GameSnapshot snapshot) =>
+      snapshot.phase != GamePhase.waiting &&
+      (!snapshot.bettingEnabled ||
+          (snapshot.phase == GamePhase.showdown &&
+              snapshot.pendingPots.isEmpty));
 
   Future<void> _handleMenu(_TableMenu value, GameSnapshot snapshot) async {
     switch (value) {
