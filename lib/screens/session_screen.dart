@@ -1051,9 +1051,36 @@ class _SessionScreenState extends State<SessionScreen>
       case _TableMenu.players:
         await _showPlayersDialog(snapshot);
       case _TableMenu.lobby:
-        _runHost(widget.hostServer!.returnToLobby);
+        await _confirmReturnToLobby(snapshot);
       case _TableMenu.quit:
         await _quit();
+    }
+  }
+
+  Future<void> _confirmReturnToLobby(GameSnapshot snapshot) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Revenir à la salle d'attente ?"),
+        content: Text(
+          snapshot.bettingEnabled
+              ? 'La main en cours sera effacée, les pots seront vidés et tous les joueurs retrouveront leur tapis initial.'
+              : 'La main en cours sera effacée.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('ANNULER'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('REVENIR AU SALON'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      _runHost(widget.hostServer!.returnToLobby);
     }
   }
 
