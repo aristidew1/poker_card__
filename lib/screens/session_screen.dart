@@ -36,6 +36,7 @@ class _SessionScreenState extends State<SessionScreen>
   bool _ownCardsVisible = false;
   String? _privacyHandKey;
   int _lastClientErrorVersion = 0;
+  bool _leaving = false;
 
   Listenable get _session => widget.hostServer ?? widget.clientConnection!;
 
@@ -102,70 +103,81 @@ class _SessionScreenState extends State<SessionScreen>
       if (snapshot != null && snapshot.phase != GamePhase.waiting) {
         _syncCardPrivacy(snapshot);
       }
-      return Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          leading: !widget.isHost && snapshot == null
-              ? IconButton(
-                  tooltip: 'Retour',
-                  onPressed: _leaveBeforeFirstState,
-                  icon: const Icon(Icons.arrow_back),
-                )
-              : null,
-          title: Text(
-            snapshot == null ? 'LOCAL POKER' : 'TABLE ${snapshot.tableId}',
-          ),
-          actions: <Widget>[
-            if (snapshot != null)
-              PopupMenuButton<_TableMenu>(
-                onSelected: (value) => _handleMenu(value, snapshot),
-                itemBuilder: (context) => <PopupMenuEntry<_TableMenu>>[
-                  if (widget.isHost && snapshot.phase != GamePhase.waiting)
+      return PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (!widget.isHost && snapshot == null) {
+            _leaveBeforeFirstState();
+          } else {
+            _quit();
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            leading: !widget.isHost && snapshot == null
+                ? IconButton(
+                    tooltip: 'Retour',
+                    onPressed: _leaveBeforeFirstState,
+                    icon: const Icon(Icons.arrow_back),
+                  )
+                : null,
+            title: Text(
+              snapshot == null ? 'LOCAL POKER' : 'TABLE ${snapshot.tableId}',
+            ),
+            actions: <Widget>[
+              if (snapshot != null)
+                PopupMenuButton<_TableMenu>(
+                  onSelected: (value) => _handleMenu(value, snapshot),
+                  itemBuilder: (context) => <PopupMenuEntry<_TableMenu>>[
+                    if (widget.isHost && snapshot.phase != GamePhase.waiting)
+                      PopupMenuItem(
+                        value: _TableMenu.dealer,
+                        child: Text(
+                          snapshot.gameKind == GameKind.tarot
+                              ? 'Changer le donneur'
+                              : 'Changer le Dealer',
+                        ),
+                      ),
+                    if (widget.isHost)
+                      const PopupMenuItem(
+                        value: _TableMenu.players,
+                        child: Text('Joueurs connectés'),
+                      ),
+                    if (widget.isHost && snapshot.phase != GamePhase.waiting)
+                      const PopupMenuItem(
+                        value: _TableMenu.lobby,
+                        child: Text("Revenir à la salle d'attente"),
+                      ),
+                    const PopupMenuDivider(),
                     PopupMenuItem(
-                      value: _TableMenu.dealer,
+                      value: _TableMenu.quit,
                       child: Text(
-                        snapshot.gameKind == GameKind.tarot
-                            ? 'Changer le donneur'
-                            : 'Changer le Dealer',
+                        widget.isHost ? 'Fermer la table' : 'Quitter la table',
                       ),
                     ),
-                  if (widget.isHost)
-                    const PopupMenuItem(
-                      value: _TableMenu.players,
-                      child: Text('Joueurs connectés'),
-                    ),
-                  if (widget.isHost && snapshot.phase != GamePhase.waiting)
-                    const PopupMenuItem(
-                      value: _TableMenu.lobby,
-                      child: Text("Revenir à la salle d'attente"),
-                    ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: _TableMenu.quit,
-                    child: Text(
-                      widget.isHost ? 'Fermer la table' : 'Quitter la table',
-                    ),
-                  ),
-                ],
-              ),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(30),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ConnectionIndicator(
-                host: widget.isHost,
-                status: widget.clientConnection?.status,
+                  ],
+                ),
+            ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(30),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: ConnectionIndicator(
+                  host: widget.isHost,
+                  status: widget.clientConnection?.status,
+                ),
               ),
             ),
           ),
+          body: snapshot == null
+              ? _ConnectingView(client: widget.clientConnection!)
+              : _buildTable(snapshot),
+          bottomNavigationBar: snapshot == null
+              ? null
+              : _buildPersistentAction(snapshot),
         ),
-        body: snapshot == null
-            ? _ConnectingView(client: widget.clientConnection!)
-            : _buildTable(snapshot),
-        bottomNavigationBar: snapshot == null
-            ? null
-            : _buildPersistentAction(snapshot),
       );
     },
   );
@@ -978,7 +990,9 @@ class _SessionScreenState extends State<SessionScreen>
           ),
         if (snapshot.lastPayouts.isNotEmpty)
           Card(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.13),
+            color: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.13),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -1224,39 +1238,53 @@ class _SessionScreenState extends State<SessionScreen>
   );
 
   Future<void> _quit() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(widget.isHost ? 'Fermer la table ?' : 'Quitter la table ?'),
-        content: Text(
-          widget.isHost
-              ? 'Tous les joueurs seront déconnectés.'
-              : 'Votre place sera libérée définitivement.',
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            widget.isHost ? 'Fermer la table ?' : 'Quitter la table ?',
+          ),
+          content: Text(
+            widget.isHost
+                ? 'Tous les joueurs seront déconnectés.'
+                : 'Votre place sera libérée définitivement.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('ANNULER'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('CONFIRMER'),
+            ),
+          ],
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('ANNULER'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('CONFIRMER'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    if (widget.isHost) {
-      await widget.hostServer!.stop();
-    } else {
-      await widget.clientConnection!.leave();
+      );
+      if (confirmed != true || !mounted) return;
+      if (widget.isHost) {
+        await widget.hostServer!.stop();
+      } else {
+        await widget.clientConnection!.leave();
+      }
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
     }
-    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _leaveBeforeFirstState() async {
-    await widget.clientConnection!.leave();
-    if (mounted) Navigator.of(context).pop();
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      await widget.clientConnection!.leave();
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
   }
 }
 
