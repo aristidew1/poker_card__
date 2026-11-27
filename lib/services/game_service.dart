@@ -814,6 +814,11 @@ class GameService extends ChangeNotifier {
             !other.allIn &&
             other.committedThisStreet < _currentBet) {
           _needsAction.add(other.id);
+          // Plusieurs tapis courts cumulés peuvent former une relance pleine
+          // pour un joueur ayant déjà agi : la relance lui est alors rouverte.
+          if (_currentBet - other.committedThisStreet >= _minRaise) {
+            _canRaise.add(other.id);
+          }
         }
       }
     }
