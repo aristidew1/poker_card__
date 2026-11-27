@@ -495,6 +495,8 @@ class _SessionScreenState extends State<SessionScreen>
               const SizedBox.shrink()
             else if (ownPlayer?.isDealerOnly == true)
               const _DealerOnlyBanner()
+            else if (snapshot.privateCards.isEmpty)
+              _OutOfHandBanner(eliminated: _isEliminated(snapshot))
             else ...<Widget>[
               Text(
                 _ownCardsVisible ? 'VOS CARTES' : 'VOS CARTES · MASQUÉES',
@@ -555,6 +557,7 @@ class _SessionScreenState extends State<SessionScreen>
             if (handId != null &&
                 snapshot.cardsEnabled &&
                 ownPlayer?.isDealerOnly != true &&
+                snapshot.privateCards.isNotEmpty &&
                 !alreadyRevealed)
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
@@ -631,6 +634,11 @@ class _SessionScreenState extends State<SessionScreen>
     );
   }
 
+  bool _isEliminated(GameSnapshot snapshot) {
+    final ownPlayer = snapshot.recipient;
+    return snapshot.bettingEnabled && ownPlayer != null && ownPlayer.stack <= 0;
+  }
+
   Widget _buildTarotGame(GameSnapshot snapshot) {
     final ownPlayer = snapshot.recipient;
     final alreadyRevealed = ownPlayer?.revealedCards.isNotEmpty == true;
@@ -681,6 +689,8 @@ class _SessionScreenState extends State<SessionScreen>
             const SizedBox(height: 22),
             if (ownPlayer?.isDealerOnly == true)
               const _DealerOnlyBanner()
+            else if (snapshot.privateCards.isEmpty)
+              _OutOfHandBanner(eliminated: _isEliminated(snapshot))
             else ...<Widget>[
               Text(
                 _ownCardsVisible
@@ -1358,6 +1368,38 @@ class _DealerOnlyBanner extends StatelessWidget {
               'Mode croupier · aucune carte distribuée',
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _OutOfHandBanner extends StatelessWidget {
+  const _OutOfHandBanner({required this.eliminated});
+
+  final bool eliminated;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(
+            eliminated ? Icons.block_outlined : Icons.event_busy_outlined,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              eliminated
+                  ? 'Éliminé · plus de jetons, aucune carte pour cette donne'
+                  : 'Absent de cette donne · aucune carte reçue',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
         ],
