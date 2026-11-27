@@ -191,6 +191,77 @@ void main() {
     },
   );
 
+  testWidgets(
+    'les cartes privées du joueur sont masquées après une relance depuis le salon',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final host = (await tester.runAsync(
+        () => HostServer.start(hostName: 'Host', preferredPort: 0),
+      ))!;
+      final client = ClientConnection(
+        info: TableConnectionInfo(
+          host: '127.0.0.1',
+          port: host.port,
+          tableId: host.tableId,
+        ),
+        playerName: 'Alice',
+      );
+
+      try {
+        await tester.runAsync(() async {
+          await client.connect();
+          await _waitForClient(client, () => client.snapshot != null);
+          host.startGame();
+          await _waitForClient(
+            client,
+            () => client.snapshot?.phase == GamePhase.preflop,
+          );
+        });
+        await tester.pumpWidget(
+          MaterialApp(home: SessionScreen.client(client)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('VOS CARTES · MASQUÉES'), findsOneWidget);
+
+        final showCards = find.text('VOIR MES CARTES');
+        await tester.ensureVisible(showCards);
+        await tester.tap(showCards);
+        await tester.pumpAndSettle();
+        expect(find.text('VOS CARTES'), findsOneWidget);
+
+        await tester.runAsync(() async {
+          host.returnToLobby();
+          await _waitForClient(
+            client,
+            () => client.snapshot?.phase == GamePhase.waiting,
+          );
+        });
+        await tester.pumpAndSettle();
+        expect(
+          find.text('En attente du lancement de la partie'),
+          findsOneWidget,
+        );
+
+        await tester.runAsync(() async {
+          host.startGame();
+          await _waitForClient(
+            client,
+            () => client.snapshot?.phase == GamePhase.preflop,
+          );
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('VOS CARTES · MASQUÉES'), findsOneWidget);
+      } finally {
+        await tester.runAsync(() async {
+          await client.leave();
+          await host.stop();
+        });
+        await tester.pumpWidget(const SizedBox.shrink());
+        host.dispose();
+      }
+    },
+  );
+
   testWidgets('le retour système du Host exige la confirmation de fermeture', (
     tester,
   ) async {

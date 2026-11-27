@@ -100,7 +100,7 @@ class _SessionScreenState extends State<SessionScreen>
     animation: _session,
     builder: (context, _) {
       final snapshot = _snapshot;
-      if (snapshot != null && snapshot.phase != GamePhase.waiting) {
+      if (snapshot != null) {
         _syncCardPrivacy(snapshot);
       }
       return PopScope<Object?>(
@@ -216,7 +216,7 @@ class _SessionScreenState extends State<SessionScreen>
 
   void _syncCardPrivacy(GameSnapshot snapshot) {
     final key =
-        '${snapshot.tableId}:${snapshot.gameKind.name}:${snapshot.handNumber}';
+        '${snapshot.tableId}:${snapshot.gameKind.name}:${snapshot.handId ?? snapshot.handNumber}';
     if (_privacyHandKey == key) return;
     _privacyHandKey = key;
     _ownCardsVisible = false;
