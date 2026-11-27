@@ -217,28 +217,52 @@ class HostServer extends ChangeNotifier {
       }
       final requestedId = payload['playerId'];
       final requestedToken = payload['sessionToken'];
-      late final PlayerRecord player;
-      if (requestedId is String &&
-          requestedId.isNotEmpty &&
-          requestedToken is String &&
-          requestedToken.isNotEmpty) {
-        player = game.reconnect(id: requestedId, sessionToken: requestedToken);
-        final previous = _playerSockets[player.id];
-        if (previous != null && previous != socket) {
-          _socketPlayers.remove(previous);
-          unawaited(previous.close(4001, 'Session remplacée'));
-        }
-      } else {
+      PlayerRecord addFreshPlayer() {
         final name = payload['name'];
         if (name is! String) {
           throw const GameException('Pseudo invalide.');
         }
         final random = Random.secure();
-        player = game.addPlayer(
+        return game.addPlayer(
           id: _randomCode(random, 24),
           sessionToken: _randomCode(random, 48),
           name: name,
         );
+      }
+
+      late final PlayerRecord player;
+      if (requestedId is String &&
+          requestedId.isNotEmpty &&
+          requestedToken is String &&
+          requestedToken.isNotEmpty) {
+        PlayerRecord? reconnected;
+        try {
+          reconnected = game.reconnect(
+            id: requestedId,
+            sessionToken: requestedToken,
+          );
+        } on GameException {
+          final name = payload['name'];
+          final hasValidName =
+              name is String &&
+              name.trim().isNotEmpty &&
+              name.trim().length <= 24;
+          if (game.phase == GamePhase.waiting && hasValidName) {
+            player = addFreshPlayer();
+          } else {
+            rethrow;
+          }
+        }
+        if (reconnected != null) {
+          player = reconnected;
+          final previous = _playerSockets[player.id];
+          if (previous != null && previous != socket) {
+            _socketPlayers.remove(previous);
+            unawaited(previous.close(4001, 'Session remplacée'));
+          }
+        }
+      } else {
+        player = addFreshPlayer();
       }
       _socketPlayers[socket] = player.id;
       _playerSockets[player.id] = socket;

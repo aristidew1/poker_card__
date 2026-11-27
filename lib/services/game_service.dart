@@ -940,14 +940,23 @@ class GameService extends ChangeNotifier {
           : sidePotCount == 1
           ? 'SIDE POT'
           : 'SIDE POT $index';
-      _pendingPots.add(
-        _PendingPot(
-          id: _nextPotId++,
-          label: label,
-          amount: raw.amount,
-          eligiblePlayerIds: raw.eligible,
-        ),
+      final pot = _PendingPot(
+        id: _nextPotId++,
+        label: label,
+        amount: raw.amount,
+        eligiblePlayerIds: raw.eligible,
       );
+      if (tableMode == TableMode.chipsOnly &&
+          pot.eligiblePlayerIds.length == 1) {
+        final winnerId = pot.eligiblePlayerIds.single;
+        _awardPotTo(
+          pot,
+          pot.eligiblePlayerIds,
+          handLabels: <String, String>{winnerId: 'Dernier joueur en jeu'},
+        );
+      } else {
+        _pendingPots.add(pot);
+      }
     }
     if (_pendingPots.isEmpty) _clearCommittedChips();
   }

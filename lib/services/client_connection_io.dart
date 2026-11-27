@@ -118,6 +118,9 @@ class ClientConnection extends ChangeNotifier {
           _errorVersion += 1;
           if (_status != ClientConnectionStatus.connected) {
             _joinRejected = true;
+            _playerId = null;
+            _sessionToken = null;
+            unawaited(_clearSession());
           }
           notifyListeners();
         case MessageType.joinTable ||
@@ -160,9 +163,9 @@ class ClientConnection extends ChangeNotifier {
     _send(const NetworkMessage(MessageType.leaveTable));
     await _socket?.close(WebSocketStatus.normalClosure, 'Départ volontaire');
     _socket = null;
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.remove('${info.tableId}.playerId');
-    await preferences.remove('${info.tableId}.sessionToken');
+    _playerId = null;
+    _sessionToken = null;
+    await _clearSession();
     _setStatus(ClientConnectionStatus.disconnected);
   }
 
@@ -173,6 +176,12 @@ class ClientConnection extends ChangeNotifier {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('${info.tableId}.playerId', id);
     await preferences.setString('${info.tableId}.sessionToken', token);
+  }
+
+  Future<void> _clearSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('${info.tableId}.playerId');
+    await preferences.remove('${info.tableId}.sessionToken');
   }
 
   void _handleClosed() {
