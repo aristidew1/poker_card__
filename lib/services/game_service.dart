@@ -20,11 +20,13 @@ class GameException implements Exception {
 class _PendingPot {
   _PendingPot({
     required this.id,
+    required this.label,
     required this.amount,
-    required this.eligiblePlayerIds,
-  });
+    required List<String> eligiblePlayerIds,
+  }) : eligiblePlayerIds = List<String>.of(eligiblePlayerIds);
 
   final int id;
+  final String label;
   final int amount;
   final List<String> eligiblePlayerIds;
   final Map<String, bool> declarations = <String, bool>{};
@@ -50,12 +52,18 @@ class GameService extends ChangeNotifier {
        deck = DeckService(gameKind: gameKind, random: random) {
     if (this.bettingEnabled &&
         (startingStack <= 0 ||
+            startingStack > maxStartingStack ||
             smallBlindAmount <= 0 ||
             bigBlindAmount < smallBlindAmount ||
             bigBlindAmount > startingStack)) {
       throw ArgumentError('Configuration des jetons invalide.');
     }
   }
+
+  // Keep chip counts exact in Web clients. The minimum raise target adds
+  // two amounts that can each be as large as the table's total chips.
+  static final int maxStartingStack =
+      9_007_199_254_740_991 ~/ (2 * GameKind.holdem.maxPlayers);
 
   final String tableId;
   final GameKind gameKind;
@@ -78,6 +86,7 @@ class GameService extends ChangeNotifier {
 
   GamePhase _phase = GamePhase.waiting;
   String? _dealerPlayerId;
+  int _handId = 0; // Continues across returns to the lobby.
   int _handNumber = 0;
   bool _kittyRevealed = false;
   String? _smallBlindPlayerId;
@@ -119,6 +128,7 @@ class GameService extends ChangeNotifier {
       .map(
         (pot) => PendingPotView(
           id: pot.id,
+          label: pot.label,
           amount: pot.amount,
           eligiblePlayerIds: List.unmodifiable(pot.eligiblePlayerIds),
           declarations: Map.unmodifiable(pot.declarations),
@@ -206,26 +216,22 @@ class GameService extends ChangeNotifier {
       _players.remove(player);
     } else {
       player.removed = true;
-      if (bettingEnabled && player.inHand && !player.folded) {
-        final wasActing = _actingPlayerId == player.id;
-        final seatIndex = _players.indexOf(player);
+      if (_phase == GamePhase.showdown) {
+        if (bettingEnabled && _pendingPots.isNotEmpty) {
+          _reconcilePendingPotsAfterRemoval(player);
+        }
+      } else if (bettingEnabled && player.inHand && !player.folded) {
+        final actingSeatIndex = _players.indexWhere(
+          (candidate) => candidate.id == _actingPlayerId,
+        );
+        // Resume at the current actor after an out-of-turn removal.
+        final previousSeatIndex = _actingPlayerId == player.id
+            ? actingSeatIndex
+            : max(-1, actingSeatIndex - 1);
         player.folded = true;
         _needsAction.remove(player.id);
         _canRaise.remove(player.id);
-        if (wasActing) {
-          _afterBetAction(seatIndex);
-        } else {
-          final contenders = handPlayers
-              .where((candidate) => !candidate.folded)
-              .toList(growable: false);
-          if (contenders.length == 1) {
-            _awardFoldWin(contenders.single);
-          } else if (_needsAction.isEmpty) {
-            _canRaise.clear();
-            _actingPlayerId = null;
-            _bettingRoundComplete = true;
-          }
-        }
+        _afterBetAction(previousSeatIndex);
       }
     }
     notifyListeners();
@@ -428,21 +434,7 @@ class GameService extends ChangeNotifier {
       throw const GameException("Vous n'êtes pas éligible à ce pot.");
     }
     pot.declarations[playerId] = wins;
-    if (pot.declarations.length == pot.eligiblePlayerIds.length) {
-      final winners = pot.eligiblePlayerIds
-          .where((id) => pot.declarations[id] == true)
-          .toList(growable: false);
-      if (winners.isEmpty) {
-        pot.declarations.clear();
-        notifyListeners();
-        throw const GameException(
-          "Personne ne s'est déclaré gagnant. Recommencez la validation.",
-        );
-      }
-      _awardPotTo(pot, winners);
-      _pendingPots.removeAt(potIndex);
-      if (_pendingPots.isEmpty) _clearCommittedChips();
-    }
+    _settlePendingPotIfReady(potIndex, throwOnNoWinner: true);
     notifyListeners();
   }
 
@@ -456,13 +448,16 @@ class GameService extends ChangeNotifier {
     final previousDealerIndex = _players.indexWhere(
       (player) => player.id == _dealerPlayerId,
     );
-    final nextDealer = _nextActivePlayer(previousDealerIndex);
     final eligiblePlayers = cardPlayers
         .where(
           (player) => player.connected && (!bettingEnabled || player.stack > 0),
         )
-        .length;
-    if (nextDealer == null || eligiblePlayers < minPlayers) {
+        .toList(growable: false);
+    final nextDealer = _selectNextDealer(
+      previousDealerIndex: previousDealerIndex,
+      eligiblePlayers: eligiblePlayers,
+    );
+    if (nextDealer == null || eligiblePlayers.length < minPlayers) {
       throw GameException(
         'Il faut au moins $minPlayers joueurs pour une nouvelle donne.',
       );
@@ -474,6 +469,16 @@ class GameService extends ChangeNotifier {
   }
 
   void changeDealer(String playerId) {
+    if (bettingEnabled &&
+        (_phase == GamePhase.preflop ||
+            _phase == GamePhase.flop ||
+            _phase == GamePhase.turn ||
+            _phase == GamePhase.river ||
+            _pendingPots.isNotEmpty)) {
+      throw const GameException(
+        'Le Dealer pourra être corrigé à la fin de la main.',
+      );
+    }
     final player = _playerById(playerId);
     if (player == null ||
         player.removed ||
@@ -486,9 +491,12 @@ class GameService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void revealOwnCards(String playerId) {
+  void revealOwnCards(String playerId, int handId) {
     if (_phase == GamePhase.waiting) {
       throw const GameException('Aucune main en cours.');
+    }
+    if (handId != _handId) {
+      throw const GameException('La donne a changé.');
     }
     final player = _playerById(playerId);
     if (player == null || player.removed || player.privateCards.isEmpty) {
@@ -575,6 +583,7 @@ class GameService extends ChangeNotifier {
       dealerPlayerId: _dealerPlayerId,
       privateCards: List.unmodifiable(recipient.privateCards),
       recipientPlayerId: recipientPlayerId,
+      handId: _phase == GamePhase.waiting ? null : _handId,
       handNumber: _handNumber,
       tableMode: tableMode,
       bettingEnabled: bettingEnabled,
@@ -598,6 +607,7 @@ class GameService extends ChangeNotifier {
   }
 
   void _dealFreshHand() {
+    _handId += 1;
     deck.reset();
     _board.clear();
     _burnCards.clear();
@@ -725,7 +735,7 @@ class GameService extends ChangeNotifier {
     _canRaise
       ..clear()
       ..addAll(_needsAction);
-    _selectFirstActorAfter(_bigBlindPlayerId!);
+    _afterBetAction(_players.indexOf(bigBlind));
   }
 
   void _beginPostflopBettingRound() {
@@ -832,6 +842,11 @@ class GameService extends ChangeNotifier {
             !other.allIn &&
             other.committedThisStreet < _currentBet) {
           _needsAction.add(other.id);
+          // Plusieurs tapis courts cumulés peuvent former une relance pleine
+          // pour un joueur ayant déjà agi : la relance lui est alors rouverte.
+          if (_currentBet - other.committedThisStreet >= _minRaise) {
+            _canRaise.add(other.id);
+          }
         }
       }
     }
@@ -845,10 +860,27 @@ class GameService extends ChangeNotifier {
       _awardFoldWin(contenders.single);
       return;
     }
-    _needsAction.removeWhere((id) {
-      final player = _playerById(id);
-      return player == null || player.folded || player.allIn || !player.inHand;
-    });
+    final playersWithChips = contenders.where((player) => !player.allIn);
+    if (playersWithChips.length <= 1) {
+      _currentBet = contenders.fold<int>(
+        0,
+        (highestBet, player) => max(highestBet, player.committedThisStreet),
+      );
+      _needsAction.clear();
+      _canRaise.clear();
+      final player = playersWithChips.firstOrNull;
+      if (player != null && player.committedThisStreet < _currentBet) {
+        _needsAction.add(player.id);
+      }
+    } else {
+      _needsAction.removeWhere((id) {
+        final player = _playerById(id);
+        return player == null ||
+            player.folded ||
+            player.allIn ||
+            !player.inHand;
+      });
+    }
     if (_needsAction.isEmpty) {
       _canRaise.clear();
       _actingPlayerId = null;
@@ -884,6 +916,7 @@ class GameService extends ChangeNotifier {
             .toSet()
             .toList()
           ..sort();
+    final rawPots = <({int amount, List<String> eligible})>[];
     var previousLevel = 0;
     for (final level in levels) {
       final contributors = _players
@@ -899,14 +932,49 @@ class GameService extends ChangeNotifier {
           .where((player) => player.inHand && !player.folded)
           .map((player) => player.id)
           .toList(growable: false);
-      if (amount > 0 && eligible.isNotEmpty) {
-        _pendingPots.add(
-          _PendingPot(
-            id: _nextPotId++,
-            amount: amount,
-            eligiblePlayerIds: eligible,
-          ),
+      if (amount <= 0) continue;
+      if (eligible.isNotEmpty) {
+        final previousPot = rawPots.lastOrNull;
+        if (previousPot != null && listEquals(previousPot.eligible, eligible)) {
+          rawPots[rawPots.length - 1] = (
+            amount: previousPot.amount + amount,
+            eligible: eligible,
+          );
+        } else {
+          rawPots.add((amount: amount, eligible: eligible));
+        }
+      } else if (rawPots.isNotEmpty) {
+        final previousPot = rawPots.last;
+        rawPots[rawPots.length - 1] = (
+          amount: previousPot.amount + amount,
+          eligible: previousPot.eligible,
         );
+      }
+    }
+    final sidePotCount = max(0, rawPots.length - 1);
+    for (var index = 0; index < rawPots.length; index += 1) {
+      final raw = rawPots[index];
+      final label = index == 0
+          ? 'POT PRINCIPAL'
+          : sidePotCount == 1
+          ? 'SIDE POT'
+          : 'SIDE POT $index';
+      final pot = _PendingPot(
+        id: _nextPotId++,
+        label: label,
+        amount: raw.amount,
+        eligiblePlayerIds: raw.eligible,
+      );
+      if (tableMode == TableMode.chipsOnly &&
+          pot.eligiblePlayerIds.length == 1) {
+        final winnerId = pot.eligiblePlayerIds.single;
+        _awardPotTo(
+          pot,
+          pot.eligiblePlayerIds,
+          handLabels: <String, String>{winnerId: 'Dernier joueur en jeu'},
+        );
+      } else {
+        _pendingPots.add(pot);
       }
     }
     if (_pendingPots.isEmpty) _clearCommittedChips();
@@ -977,6 +1045,68 @@ class GameService extends ChangeNotifier {
     );
   }
 
+  bool _settlePendingPotIfReady(int potIndex, {required bool throwOnNoWinner}) {
+    final pot = _pendingPots[potIndex];
+    if (pot.declarations.length != pot.eligiblePlayerIds.length) {
+      return false;
+    }
+    final winners = pot.eligiblePlayerIds
+        .where((id) => pot.declarations[id] == true)
+        .toList(growable: false);
+    if (winners.isEmpty) {
+      pot.declarations.clear();
+      if (throwOnNoWinner) {
+        notifyListeners();
+        throw const GameException(
+          "Personne ne s'est déclaré gagnant. Recommencez la validation.",
+        );
+      }
+      return false;
+    }
+    _awardPotTo(pot, winners);
+    _pendingPots.removeAt(potIndex);
+    if (_pendingPots.isEmpty) _clearCommittedChips();
+    return true;
+  }
+
+  void _reconcilePendingPotsAfterRemoval(PlayerRecord player) {
+    var removedFromPot = false;
+    var index = 0;
+    while (index < _pendingPots.length) {
+      final pot = _pendingPots[index];
+      if (!pot.eligiblePlayerIds.contains(player.id)) {
+        index += 1;
+        continue;
+      }
+      removedFromPot = true;
+      pot.declarations.remove(player.id);
+      if (pot.eligiblePlayerIds.length == 1) {
+        _awardPotTo(pot, List<String>.of(pot.eligiblePlayerIds));
+        _pendingPots.removeAt(index);
+        if (_pendingPots.isEmpty) _clearCommittedChips();
+        continue;
+      }
+      pot.eligiblePlayerIds.remove(player.id);
+      if (pot.eligiblePlayerIds.length == 1) {
+        final soleWinnerId = pot.eligiblePlayerIds.single;
+        _awardPotTo(
+          pot,
+          <String>[soleWinnerId],
+          handLabels: <String, String>{soleWinnerId: 'Dernier joueur en jeu'},
+        );
+        _pendingPots.removeAt(index);
+        if (_pendingPots.isEmpty) _clearCommittedChips();
+        continue;
+      }
+      if (!_settlePendingPotIfReady(index, throwOnNoWinner: false)) {
+        index += 1;
+      }
+    }
+    if (removedFromPot) {
+      player.folded = true;
+    }
+  }
+
   void _clearCommittedChips() {
     for (final player in _players) {
       player.committedThisStreet = 0;
@@ -1001,6 +1131,25 @@ class GameService extends ChangeNotifier {
     if (bettingEnabled && !_bettingRoundComplete) {
       throw const GameException('Le tour de mise doit être terminé.');
     }
+  }
+
+  PlayerRecord? _selectNextDealer({
+    required int previousDealerIndex,
+    required List<PlayerRecord> eligiblePlayers,
+  }) {
+    // Règle TDA 36-C : en passant de >=3 joueurs à 2, le joueur qui vient
+    // de payer la grosse blind reçoit le bouton s'il participe encore.
+    if (gameKind == GameKind.holdem &&
+        handPlayers.length >= 3 &&
+        eligiblePlayers.length == 2 &&
+        _bigBlindPlayerId != null) {
+      for (final player in eligiblePlayers) {
+        if (player.id == _bigBlindPlayerId) {
+          return player;
+        }
+      }
+    }
+    return _nextActivePlayer(previousDealerIndex);
   }
 
   PlayerRecord? _nextActivePlayer(int previousIndex) {

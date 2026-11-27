@@ -35,6 +35,8 @@ class _SessionScreenState extends State<SessionScreen>
     with WidgetsBindingObserver {
   bool _ownCardsVisible = false;
   String? _privacyHandKey;
+  int _lastClientErrorVersion = 0;
+  bool _leaving = false;
 
   Listenable get _session => widget.hostServer ?? widget.clientConnection!;
 
@@ -46,6 +48,35 @@ class _SessionScreenState extends State<SessionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.clientConnection?.addListener(_onClientChanged);
+    _onClientChanged();
+  }
+
+  @override
+  void didUpdateWidget(covariant SessionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clientConnection == widget.clientConnection) return;
+    oldWidget.clientConnection?.removeListener(_onClientChanged);
+    _lastClientErrorVersion = 0;
+    widget.clientConnection?.addListener(_onClientChanged);
+    _onClientChanged();
+  }
+
+  void _onClientChanged() {
+    final client = widget.clientConnection;
+    if (client == null || client.errorVersion == _lastClientErrorVersion) {
+      return;
+    }
+    _lastClientErrorVersion = client.errorVersion;
+    final message = client.errorMessage;
+    if (client.snapshot == null || message == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.clientConnection != client) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    });
   }
 
   @override
@@ -59,6 +90,7 @@ class _SessionScreenState extends State<SessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.hostServer?.dispose();
+    widget.clientConnection?.removeListener(_onClientChanged);
     widget.clientConnection?.dispose();
     super.dispose();
   }
@@ -68,82 +100,123 @@ class _SessionScreenState extends State<SessionScreen>
     animation: _session,
     builder: (context, _) {
       final snapshot = _snapshot;
-      if (snapshot != null && snapshot.phase != GamePhase.waiting) {
+      if (snapshot != null) {
         _syncCardPrivacy(snapshot);
       }
-      return Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          leading: !widget.isHost && snapshot == null
-              ? IconButton(
-                  tooltip: 'Retour',
-                  onPressed: _leaveBeforeFirstState,
-                  icon: const Icon(Icons.arrow_back),
-                )
-              : null,
-          title: Text(
-            snapshot == null ? 'LOCAL POKER' : 'TABLE ${snapshot.tableId}',
-          ),
-          actions: <Widget>[
-            if (snapshot != null)
-              PopupMenuButton<_TableMenu>(
-                onSelected: (value) => _handleMenu(value, snapshot),
-                itemBuilder: (context) => <PopupMenuEntry<_TableMenu>>[
-                  if (widget.isHost && snapshot.phase != GamePhase.waiting)
+      return PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (!widget.isHost && snapshot == null) {
+            _leaveBeforeFirstState();
+          } else {
+            _quit();
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            leading: !widget.isHost && snapshot == null
+                ? IconButton(
+                    tooltip: 'Retour',
+                    onPressed: _leaveBeforeFirstState,
+                    icon: const Icon(Icons.arrow_back),
+                  )
+                : null,
+            title: Text(
+              snapshot == null ? 'LOCAL POKER' : 'TABLE ${snapshot.tableId}',
+            ),
+            actions: <Widget>[
+              if (snapshot != null)
+                PopupMenuButton<_TableMenu>(
+                  onSelected: (value) => _handleMenu(value, snapshot),
+                  itemBuilder: (context) => <PopupMenuEntry<_TableMenu>>[
+                    if (widget.isHost && _canChangeDealer(snapshot))
+                      PopupMenuItem(
+                        value: _TableMenu.dealer,
+                        child: Text(
+                          snapshot.gameKind == GameKind.tarot
+                              ? 'Changer le donneur'
+                              : 'Changer le Dealer',
+                        ),
+                      ),
+                    if (widget.isHost)
+                      const PopupMenuItem(
+                        value: _TableMenu.players,
+                        child: Text('Joueurs connectés'),
+                      ),
+                    if (widget.isHost && snapshot.phase != GamePhase.waiting)
+                      const PopupMenuItem(
+                        value: _TableMenu.lobby,
+                        child: Text("Revenir à la salle d'attente"),
+                      ),
+                    const PopupMenuDivider(),
                     PopupMenuItem(
-                      value: _TableMenu.dealer,
+                      value: _TableMenu.quit,
                       child: Text(
-                        snapshot.gameKind == GameKind.tarot
-                            ? 'Changer le donneur'
-                            : 'Changer le Dealer',
+                        widget.isHost ? 'Fermer la table' : 'Quitter la table',
                       ),
                     ),
-                  if (widget.isHost)
-                    const PopupMenuItem(
-                      value: _TableMenu.players,
-                      child: Text('Joueurs connectés'),
-                    ),
-                  if (widget.isHost && snapshot.phase != GamePhase.waiting)
-                    const PopupMenuItem(
-                      value: _TableMenu.lobby,
-                      child: Text("Revenir à la salle d'attente"),
-                    ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: _TableMenu.quit,
-                    child: Text(
-                      widget.isHost ? 'Fermer la table' : 'Quitter la table',
-                    ),
-                  ),
-                ],
-              ),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(30),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ConnectionIndicator(
-                host: widget.isHost,
-                status: widget.clientConnection?.status,
+                  ],
+                ),
+            ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(30),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: ConnectionIndicator(
+                  host: widget.isHost,
+                  status: widget.clientConnection?.status,
+                ),
               ),
             ),
           ),
+          body: snapshot == null
+              ? _ConnectingView(client: widget.clientConnection!)
+              : _buildTable(snapshot),
+          bottomNavigationBar: snapshot == null
+              ? null
+              : _buildPersistentAction(snapshot),
         ),
-        body: snapshot == null
-            ? _ConnectingView(client: widget.clientConnection!)
-            : snapshot.phase == GamePhase.waiting
-            ? _buildLobby(snapshot)
-            : _buildGame(snapshot),
-        bottomNavigationBar: snapshot == null
-            ? null
-            : _buildPersistentAction(snapshot),
       );
     },
   );
 
+  Widget _buildTable(GameSnapshot snapshot) {
+    final table = snapshot.phase == GamePhase.waiting
+        ? _buildLobby(snapshot)
+        : _buildGame(snapshot);
+    final client = widget.clientConnection;
+    final rejection = client != null && client.joinRejected
+        ? client.errorMessage
+        : null;
+    if (rejection == null) return table;
+
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Material(
+          color: colors.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                'Reconnexion refusée\n$rejection',
+                style: TextStyle(color: colors.onErrorContainer),
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: table),
+      ],
+    );
+  }
+
   void _syncCardPrivacy(GameSnapshot snapshot) {
     final key =
-        '${snapshot.tableId}:${snapshot.gameKind.name}:${snapshot.handNumber}';
+        '${snapshot.tableId}:${snapshot.gameKind.name}:${snapshot.handId ?? snapshot.handNumber}';
     if (_privacyHandKey == key) return;
     _privacyHandKey = key;
     _ownCardsVisible = false;
@@ -339,6 +412,7 @@ class _SessionScreenState extends State<SessionScreen>
   Widget _buildHoldemGame(GameSnapshot snapshot) {
     final ownPlayer = snapshot.recipient;
     final alreadyRevealed = ownPlayer?.revealedCards.isNotEmpty == true;
+    final handId = snapshot.handId;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
@@ -433,6 +507,8 @@ class _SessionScreenState extends State<SessionScreen>
               const SizedBox.shrink()
             else if (ownPlayer?.isDealerOnly == true)
               const _DealerOnlyBanner()
+            else if (snapshot.privateCards.isEmpty)
+              _OutOfHandBanner(eliminated: _isEliminated(snapshot))
             else ...<Widget>[
               Text(
                 _ownCardsVisible ? 'VOS CARTES' : 'VOS CARTES · MASQUÉES',
@@ -490,18 +566,20 @@ class _SessionScreenState extends State<SessionScreen>
               _buildBettingControls(snapshot),
               const SizedBox(height: 12),
             ],
-            if (snapshot.cardsEnabled &&
+            if (handId != null &&
+                snapshot.cardsEnabled &&
                 ownPlayer?.isDealerOnly != true &&
+                snapshot.privateCards.isNotEmpty &&
                 !alreadyRevealed)
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                 ),
                 onPressed: widget.isHost
-                    ? () => _confirmPublicReveal(tarot: false)
+                    ? () => _confirmPublicReveal(handId, tarot: false)
                     : widget.clientConnection!.status ==
                           ClientConnectionStatus.connected
-                    ? () => _confirmPublicReveal(tarot: false)
+                    ? () => _confirmPublicReveal(handId, tarot: false)
                     : null,
                 icon: const Icon(Icons.groups_outlined),
                 label: const Text('MONTRER MES CARTES À LA TABLE'),
@@ -568,9 +646,15 @@ class _SessionScreenState extends State<SessionScreen>
     );
   }
 
+  bool _isEliminated(GameSnapshot snapshot) {
+    final ownPlayer = snapshot.recipient;
+    return snapshot.bettingEnabled && ownPlayer != null && ownPlayer.stack <= 0;
+  }
+
   Widget _buildTarotGame(GameSnapshot snapshot) {
     final ownPlayer = snapshot.recipient;
     final alreadyRevealed = ownPlayer?.revealedCards.isNotEmpty == true;
+    final handId = snapshot.handId;
     final participantCount = snapshot.players
         .where((player) => !player.removed && !player.isDealerOnly)
         .length;
@@ -617,6 +701,8 @@ class _SessionScreenState extends State<SessionScreen>
             const SizedBox(height: 22),
             if (ownPlayer?.isDealerOnly == true)
               const _DealerOnlyBanner()
+            else if (snapshot.privateCards.isEmpty)
+              _OutOfHandBanner(eliminated: _isEliminated(snapshot))
             else ...<Widget>[
               Text(
                 _ownCardsVisible
@@ -653,16 +739,16 @@ class _SessionScreenState extends State<SessionScreen>
                 style: TextStyle(color: Colors.white38, fontSize: 12),
               ),
               const SizedBox(height: 18),
-              if (!alreadyRevealed)
+              if (handId != null && !alreadyRevealed)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
                   onPressed: widget.isHost
-                      ? () => _confirmPublicReveal(tarot: true)
+                      ? () => _confirmPublicReveal(handId, tarot: true)
                       : widget.clientConnection!.status ==
                             ClientConnectionStatus.connected
-                      ? () => _confirmPublicReveal(tarot: true)
+                      ? () => _confirmPublicReveal(handId, tarot: true)
                       : null,
                   icon: const Icon(Icons.groups_outlined),
                   label: const Text('MONTRER MON JEU À LA TABLE'),
@@ -832,7 +918,7 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
-  Future<void> _confirmPublicReveal({required bool tarot}) async {
+  Future<void> _confirmPublicReveal(int handId, {required bool tarot}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -853,11 +939,11 @@ class _SessionScreenState extends State<SessionScreen>
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _snapshot?.handId != handId) return;
     if (widget.isHost) {
-      _runHost(widget.hostServer!.revealOwnCards);
+      _runHost(() => widget.hostServer!.revealOwnCards(handId));
     } else {
-      widget.clientConnection!.revealCards();
+      widget.clientConnection!.revealCards(handId);
     }
   }
 
@@ -900,54 +986,63 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   Widget _buildShowdownResult(GameSnapshot snapshot) {
-    if (snapshot.lastPayouts.isNotEmpty) {
-      return Card(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.13),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const Text(
-                'RÉSULTAT DE LA MAIN',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 10),
-              for (final payout in snapshot.lastPayouts)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: <Widget>[
-                      const Icon(Icons.emoji_events_rounded, size: 21),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: Text(
-                          '${snapshot.playerById(payout.playerId)?.name ?? 'Joueur'}${payout.handLabel == null ? '' : ' · ${payout.handLabel}'}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      Text(
-                        '+${payout.amount}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
+    if (snapshot.lastPayouts.isEmpty && snapshot.pendingPots.isEmpty) {
+      return const SizedBox.shrink();
     }
-    if (snapshot.pendingPots.isEmpty) return const SizedBox.shrink();
     return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (snapshot.lastPayouts.isNotEmpty) ...<Widget>[
+          Card(
+            color: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.13),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Text(
+                    'RÉSULTAT DE LA MAIN',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final payout in snapshot.lastPayouts)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: <Widget>[
+                          const Icon(Icons.emoji_events_rounded, size: 21),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              '${snapshot.playerById(payout.playerId)?.name ?? 'Joueur'}${payout.handLabel == null ? '' : ' · ${payout.handLabel}'}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '+${payout.amount}',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (snapshot.pendingPots.isNotEmpty) const SizedBox(height: 9),
+        ],
         for (var index = 0; index < snapshot.pendingPots.length; index += 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 9),
@@ -968,6 +1063,9 @@ class _SessionScreenState extends State<SessionScreen>
   ) {
     final eligible = pot.eligiblePlayerIds.contains(snapshot.recipientPlayerId);
     final declaration = pot.declarations[snapshot.recipientPlayerId];
+    final potLabel = (pot.label != null && pot.label!.isNotEmpty)
+        ? pot.label!
+        : (index == 0 ? 'POT PRINCIPAL' : 'SIDE POT');
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -975,7 +1073,7 @@ class _SessionScreenState extends State<SessionScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              '${index == 0 ? 'POT PRINCIPAL' : 'SIDE POT'} · ${pot.amount}',
+              '$potLabel · ${pot.amount}',
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 4),
@@ -1044,6 +1142,12 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
+  bool _canChangeDealer(GameSnapshot snapshot) =>
+      snapshot.phase != GamePhase.waiting &&
+      (!snapshot.bettingEnabled ||
+          (snapshot.phase == GamePhase.showdown &&
+              snapshot.pendingPots.isEmpty));
+
   Future<void> _handleMenu(_TableMenu value, GameSnapshot snapshot) async {
     switch (value) {
       case _TableMenu.dealer:
@@ -1051,9 +1155,36 @@ class _SessionScreenState extends State<SessionScreen>
       case _TableMenu.players:
         await _showPlayersDialog(snapshot);
       case _TableMenu.lobby:
-        _runHost(widget.hostServer!.returnToLobby);
+        await _confirmReturnToLobby(snapshot);
       case _TableMenu.quit:
         await _quit();
+    }
+  }
+
+  Future<void> _confirmReturnToLobby(GameSnapshot snapshot) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Revenir à la salle d'attente ?"),
+        content: Text(
+          snapshot.bettingEnabled
+              ? 'La main en cours sera effacée, les pots seront vidés et tous les joueurs retrouveront leur tapis initial.'
+              : 'La main en cours sera effacée.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('ANNULER'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('REVENIR AU SALON'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      _runHost(widget.hostServer!.returnToLobby);
     }
   }
 
@@ -1132,39 +1263,53 @@ class _SessionScreenState extends State<SessionScreen>
   );
 
   Future<void> _quit() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(widget.isHost ? 'Fermer la table ?' : 'Quitter la table ?'),
-        content: Text(
-          widget.isHost
-              ? 'Tous les joueurs seront déconnectés.'
-              : 'Votre place sera libérée définitivement.',
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            widget.isHost ? 'Fermer la table ?' : 'Quitter la table ?',
+          ),
+          content: Text(
+            widget.isHost
+                ? 'Tous les joueurs seront déconnectés.'
+                : 'Votre place sera libérée définitivement.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('ANNULER'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('CONFIRMER'),
+            ),
+          ],
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('ANNULER'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('CONFIRMER'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    if (widget.isHost) {
-      await widget.hostServer!.stop();
-    } else {
-      await widget.clientConnection!.leave();
+      );
+      if (confirmed != true || !mounted) return;
+      if (widget.isHost) {
+        await widget.hostServer!.stop();
+      } else {
+        await widget.clientConnection!.leave();
+      }
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
     }
-    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _leaveBeforeFirstState() async {
-    await widget.clientConnection!.leave();
-    if (mounted) Navigator.of(context).pop();
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      await widget.clientConnection!.leave();
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
   }
 }
 
@@ -1255,6 +1400,38 @@ class _DealerOnlyBanner extends StatelessWidget {
               'Mode croupier · aucune carte distribuée',
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _OutOfHandBanner extends StatelessWidget {
+  const _OutOfHandBanner({required this.eliminated});
+
+  final bool eliminated;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(
+            eliminated ? Icons.block_outlined : Icons.event_busy_outlined,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              eliminated
+                  ? 'Éliminé · plus de jetons, aucune carte pour cette donne'
+                  : 'Absent de cette donne · aucune carte reçue',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
         ],

@@ -16,11 +16,16 @@ class HostServer extends ChangeNotifier {
     required this.game,
     required this.hostPlayerId,
     required this.hostSessionToken,
+    required this.heartbeatInterval,
   });
 
   final GameService game;
   final String hostPlayerId;
   final String hostSessionToken;
+
+  /// Intervalle des pings WebSocket : un client qui ne répond pas avec un pong
+  /// avant le ping suivant est fermé, puis marqué déconnecté.
+  final Duration heartbeatInterval;
   final Map<WebSocket, String> _socketPlayers = <WebSocket, String>{};
   final Map<String, WebSocket> _playerSockets = <String, WebSocket>{};
 
@@ -46,6 +51,7 @@ class HostServer extends ChangeNotifier {
     int smallBlindAmount = 5,
     int bigBlindAmount = 10,
     int preferredPort = 8765,
+    @visibleForTesting Duration heartbeatInterval = const Duration(seconds: 10),
   }) async {
     final resolvedMode = gameKind == GameKind.tarot
         ? TableMode.cardsOnly
@@ -58,6 +64,7 @@ class HostServer extends ChangeNotifier {
     }
     if (resolvedMode.bettingEnabled &&
         (startingStack <= 0 ||
+            startingStack > GameService.maxStartingStack ||
             smallBlindAmount <= 0 ||
             bigBlindAmount < smallBlindAmount ||
             bigBlindAmount > startingStack)) {
@@ -86,6 +93,7 @@ class HostServer extends ChangeNotifier {
       game: game,
       hostPlayerId: hostId,
       hostSessionToken: token,
+      heartbeatInterval: heartbeatInterval,
     );
     await result._start(preferredPort);
     return result;
@@ -110,7 +118,7 @@ class HostServer extends ChangeNotifier {
   void revealKitty() => game.revealKitty();
   void finishTarotRound() => game.finishTarotRound();
   void newHand() => game.newHand();
-  void revealOwnCards() => game.revealOwnCards(hostPlayerId);
+  void revealOwnCards(int handId) => game.revealOwnCards(hostPlayerId, handId);
   void revealAllCards() => game.revealAllCards();
   void changeDealer(String playerId) => game.changeDealer(playerId);
   void returnToLobby() => game.returnToLobby();
@@ -131,6 +139,9 @@ class HostServer extends ChangeNotifier {
     }
     try {
       final socket = await WebSocketTransformer.upgrade(request);
+      // Sans pong, dart:io ferme le socket et onDone marque le joueur
+      // déconnecté, même si le réseau a disparu sans fermeture propre.
+      socket.pingInterval = heartbeatInterval;
       socket.listen(
         (data) => _handleSocketData(socket, data),
         onDone: () => _handleSocketClosed(socket),
@@ -160,7 +171,11 @@ class HostServer extends ChangeNotifier {
 
       switch (message.type) {
         case MessageType.revealCards:
-          game.revealOwnCards(playerId);
+          final handId = message.payload['handId'];
+          if (handId is! int) {
+            throw const FormatException('Identifiant de donne invalide');
+          }
+          game.revealOwnCards(playerId, handId);
         case MessageType.betAction:
           final action = BettingAction.fromWire(message.payload['action']);
           final raiseTo = message.payload['raiseTo'];
@@ -203,28 +218,52 @@ class HostServer extends ChangeNotifier {
       }
       final requestedId = payload['playerId'];
       final requestedToken = payload['sessionToken'];
-      late final PlayerRecord player;
-      if (requestedId is String &&
-          requestedId.isNotEmpty &&
-          requestedToken is String &&
-          requestedToken.isNotEmpty) {
-        player = game.reconnect(id: requestedId, sessionToken: requestedToken);
-        final previous = _playerSockets[player.id];
-        if (previous != null && previous != socket) {
-          _socketPlayers.remove(previous);
-          unawaited(previous.close(4001, 'Session remplacée'));
-        }
-      } else {
+      PlayerRecord addFreshPlayer() {
         final name = payload['name'];
         if (name is! String) {
           throw const GameException('Pseudo invalide.');
         }
         final random = Random.secure();
-        player = game.addPlayer(
+        return game.addPlayer(
           id: _randomCode(random, 24),
           sessionToken: _randomCode(random, 48),
           name: name,
         );
+      }
+
+      late final PlayerRecord player;
+      if (requestedId is String &&
+          requestedId.isNotEmpty &&
+          requestedToken is String &&
+          requestedToken.isNotEmpty) {
+        PlayerRecord? reconnected;
+        try {
+          reconnected = game.reconnect(
+            id: requestedId,
+            sessionToken: requestedToken,
+          );
+        } on GameException {
+          final name = payload['name'];
+          final hasValidName =
+              name is String &&
+              name.trim().isNotEmpty &&
+              name.trim().length <= 24;
+          if (game.phase == GamePhase.waiting && hasValidName) {
+            player = addFreshPlayer();
+          } else {
+            rethrow;
+          }
+        }
+        if (reconnected != null) {
+          player = reconnected;
+          final previous = _playerSockets[player.id];
+          if (previous != null && previous != socket) {
+            _socketPlayers.remove(previous);
+            unawaited(previous.close(4001, 'Session remplacée'));
+          }
+        }
+      } else {
+        player = addFreshPlayer();
       }
       _socketPlayers[socket] = player.id;
       _playerSockets[player.id] = socket;

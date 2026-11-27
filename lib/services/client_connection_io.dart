@@ -30,6 +30,7 @@ class ClientConnection extends ChangeNotifier {
   String? _playerId;
   String? _sessionToken;
   String? _errorMessage;
+  int _errorVersion = 0;
   bool _closedByUser = false;
   bool _joinRejected = false;
   int _attempt = 0;
@@ -38,6 +39,8 @@ class ClientConnection extends ChangeNotifier {
   GameSnapshot? get snapshot => _snapshot;
   String? get playerId => _playerId;
   String? get errorMessage => _errorMessage;
+  int get errorVersion => _errorVersion;
+  bool get joinRejected => _joinRejected;
 
   Future<void> connect() async {
     _closedByUser = false;
@@ -110,11 +113,14 @@ class ClientConnection extends ChangeNotifier {
         case MessageType.pong:
           break;
         case MessageType.error:
-          _errorMessage =
-              message.payload['message'] as String? ??
-              'Erreur réseau inconnue.';
+          final reason = message.payload['message'];
+          _errorMessage = reason is String ? reason : 'Erreur réseau inconnue.';
+          _errorVersion += 1;
           if (_status != ClientConnectionStatus.connected) {
             _joinRejected = true;
+            _playerId = null;
+            _sessionToken = null;
+            unawaited(_clearSession());
           }
           notifyListeners();
         case MessageType.joinTable ||
@@ -130,7 +136,11 @@ class ClientConnection extends ChangeNotifier {
     }
   }
 
-  void revealCards() => _send(const NetworkMessage(MessageType.revealCards));
+  void revealCards(int handId) => _send(
+    NetworkMessage(MessageType.revealCards, <String, Object?>{
+      'handId': handId,
+    }),
+  );
 
   void performBetAction(BettingAction action, {int? raiseTo}) => _send(
     NetworkMessage(MessageType.betAction, <String, Object?>{
@@ -153,9 +163,9 @@ class ClientConnection extends ChangeNotifier {
     _send(const NetworkMessage(MessageType.leaveTable));
     await _socket?.close(WebSocketStatus.normalClosure, 'Départ volontaire');
     _socket = null;
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.remove('${info.tableId}.playerId');
-    await preferences.remove('${info.tableId}.sessionToken');
+    _playerId = null;
+    _sessionToken = null;
+    await _clearSession();
     _setStatus(ClientConnectionStatus.disconnected);
   }
 
@@ -166,6 +176,12 @@ class ClientConnection extends ChangeNotifier {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('${info.tableId}.playerId', id);
     await preferences.setString('${info.tableId}.sessionToken', token);
+  }
+
+  Future<void> _clearSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('${info.tableId}.playerId');
+    await preferences.remove('${info.tableId}.sessionToken');
   }
 
   void _handleClosed() {

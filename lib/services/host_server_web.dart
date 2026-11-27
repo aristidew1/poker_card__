@@ -16,6 +16,7 @@ class HostServer extends ChangeNotifier {
     int smallBlindAmount = 5,
     int bigBlindAmount = 10,
     int preferredPort = 8765,
+    @visibleForTesting Duration heartbeatInterval = const Duration(seconds: 10),
   }) => throw UnsupportedError(
     'Un navigateur ne peut pas héberger le serveur réseau local. Créez la table depuis l’application Android ou iOS.',
   );
@@ -34,7 +35,8 @@ class HostServer extends ChangeNotifier {
   void revealKitty() => throw UnsupportedError('Host Web indisponible');
   void finishTarotRound() => throw UnsupportedError('Host Web indisponible');
   void newHand() => throw UnsupportedError('Host Web indisponible');
-  void revealOwnCards() => throw UnsupportedError('Host Web indisponible');
+  void revealOwnCards(int handId) =>
+      throw UnsupportedError('Host Web indisponible');
   void revealAllCards() => throw UnsupportedError('Host Web indisponible');
   void changeDealer(String playerId) =>
       throw UnsupportedError('Host Web indisponible');

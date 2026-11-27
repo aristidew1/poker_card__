@@ -111,18 +111,21 @@ class PendingPotView {
     required this.amount,
     required this.eligiblePlayerIds,
     this.declarations = const <String, bool>{},
+    this.label,
   });
 
   final int id;
   final int amount;
   final List<String> eligiblePlayerIds;
   final Map<String, bool> declarations;
+  final String? label;
 
   Map<String, Object> toJson() => <String, Object>{
     'id': id,
     'amount': amount,
     'eligiblePlayerIds': eligiblePlayerIds,
     'declarations': declarations,
+    'label': ?label,
   };
 
   factory PendingPotView.fromJson(Object? json) {
@@ -140,6 +143,7 @@ class PendingPotView {
               (key, value) => MapEntry(key.toString(), value == true),
             )
           : const <String, bool>{},
+      label: json['label'] is String ? json['label'] as String : null,
     );
   }
 }
@@ -182,6 +186,7 @@ class GameSnapshot {
     required this.dealerPlayerId,
     required this.privateCards,
     required this.recipientPlayerId,
+    required this.handId,
     required this.handNumber,
     required this.tableMode,
     required this.bettingEnabled,
@@ -212,6 +217,7 @@ class GameSnapshot {
   final String? dealerPlayerId;
   final List<PlayingCard> privateCards;
   final String recipientPlayerId;
+  final int? handId;
   final int handNumber;
   final TableMode tableMode;
   final bool bettingEnabled;
@@ -265,6 +271,7 @@ class GameSnapshot {
     'dealerPlayerId': dealerPlayerId,
     'privateCards': privateCards.map((card) => card.toJson()).toList(),
     'recipientPlayerId': recipientPlayerId,
+    'handId': handId,
     'handNumber': handNumber,
     'tableMode': tableMode.wireName,
     'bettingEnabled': bettingEnabled,
@@ -315,6 +322,7 @@ class GameSnapshot {
           .map(PlayingCard.fromJson)
           .toList(growable: false),
       recipientPlayerId: json['recipientPlayerId'] as String,
+      handId: json['handId'] as int?,
       handNumber: json['handNumber'] as int? ?? 0,
       tableMode: json['tableMode'] == null
           ? (json['bettingEnabled'] == true
