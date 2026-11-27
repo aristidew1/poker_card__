@@ -290,6 +290,34 @@ void main() {
       expect(reopenedActions, isNot(contains(BettingAction.allIn)));
     });
 
+    test('deux tapis courts cumulant une relance pleine la rouvrent', () {
+      final game = makeGame(4)..startGame();
+      final firstActorId = game.actingPlayerId!;
+      game.performBetAction(firstActorId, BettingAction.call);
+
+      for (final allInTarget in [15, 20]) {
+        final shortRaiser = game.players.firstWhere(
+          (player) => player.id == game.actingPlayerId,
+        );
+        shortRaiser.stack = allInTarget - shortRaiser.committedThisStreet;
+        game.performBetAction(shortRaiser.id, BettingAction.allIn);
+      }
+      expect(game.currentBet, 20);
+
+      final lastActorId = game.actingPlayerId!;
+      expect(lastActorId, isNot(firstActorId));
+      game.performBetAction(lastActorId, BettingAction.call);
+
+      expect(game.actingPlayerId, firstActorId);
+      expect(
+        game.allowedActionsFor(firstActorId),
+        contains(BettingAction.raise),
+      );
+      game.performBetAction(firstActorId, BettingAction.raise, raiseTo: 30);
+      expect(game.currentBet, 30);
+      expect(game.actingPlayerId, lastActorId);
+    });
+
     test('un fold heads-up attribue automatiquement le pot', () {
       final game = makeGame(2, stack: 100)..startGame();
       final folderId = game.actingPlayerId!;
