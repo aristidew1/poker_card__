@@ -9,6 +9,7 @@ void main() {
     int playerCount, {
     int stack = 1000,
     TableMode tableMode = TableMode.cardsAndChips,
+    int seed = 18,
   }) {
     final game = GameService(
       tableId: 'BETS',
@@ -16,7 +17,7 @@ void main() {
       startingStack: stack,
       smallBlindAmount: 5,
       bigBlindAmount: 10,
-      random: Random(18),
+      random: Random(seed),
     );
     for (var index = 0; index < playerCount; index += 1) {
       game.addPlayer(
@@ -42,6 +43,14 @@ void main() {
             : BettingAction.check,
       );
     }
+  }
+
+  void finishHandPassively(GameService game) {
+    for (final reveal in [game.revealFlop, game.revealTurn, game.revealRiver]) {
+      reveal();
+      completeRoundPassively(game);
+    }
+    game.finishHand();
   }
 
   group('Blinds', () {
@@ -181,6 +190,53 @@ void main() {
     });
   });
 
+  group('Attribution des pots après un fold', () {
+    test('la petite blind couchée contribue à un seul pot à valider', () {
+      final game = makeGame(3, tableMode: TableMode.chipsOnly)..startGame();
+      final dealer = game.dealerPlayerId!;
+      final bigBlind = game.bigBlindPlayerId!;
+
+      game.performBetAction(dealer, BettingAction.call);
+      game.performBetAction(game.smallBlindPlayerId!, BettingAction.fold);
+      game.performBetAction(bigBlind, BettingAction.check);
+      finishHandPassively(game);
+
+      expect(game.pendingPots, hasLength(1));
+      final pot = game.pendingPots.single;
+      expect(pot.amount, 25);
+      expect(pot.eligiblePlayerIds, unorderedEquals([dealer, bigBlind]));
+
+      game.declarePotResult(dealer, pot.id, wins: true);
+      game.declarePotResult(bigBlind, pot.id, wins: false);
+      expect(game.pendingPots, isEmpty);
+      expect(game.lastPayouts.single.amount, 25);
+    });
+
+    test('partage 75 jetons à égalité entre trois joueurs', () {
+      // Cette graine donne une quinte flush royale sur le tableau.
+      final game = makeGame(5, seed: 999764)..startGame();
+      final raiser = game.actingPlayerId!;
+
+      game.performBetAction(raiser, BettingAction.raise, raiseTo: 20);
+      final caller = game.actingPlayerId!;
+      game.performBetAction(caller, BettingAction.call);
+      final dealer = game.dealerPlayerId!;
+      game.performBetAction(dealer, BettingAction.call);
+      game.performBetAction(game.smallBlindPlayerId!, BettingAction.fold);
+      game.performBetAction(game.bigBlindPlayerId!, BettingAction.fold);
+      finishHandPassively(game);
+
+      expect(
+        game.board.map((card) => card.code),
+        unorderedEquals(['10H', 'JH', 'QH', 'KH', 'AH']),
+      );
+      expect(
+        {for (final payout in game.lastPayouts) payout.playerId: payout.amount},
+        {raiser: 25, caller: 25, dealer: 25},
+      );
+    });
+  });
+
   group('All-in et side pots', () {
     test('construit et attribue correctement deux pots', () {
       final game = makeGame(3, stack: 200, tableMode: TableMode.chipsOnly);
@@ -248,5 +304,259 @@ void main() {
       game.newHand();
       expect(game.phase, GamePhase.preflop);
     });
+
+    GameService reachChipsOnlyShowdown(int playerCount, {int stack = 1000}) {
+      final game = makeGame(
+        playerCount,
+        stack: stack,
+        tableMode: TableMode.chipsOnly,
+      )..startGame();
+      completeRoundPassively(game);
+      game.revealFlop();
+      completeRoundPassively(game);
+      game.revealTurn();
+      completeRoundPassively(game);
+      game.revealRiver();
+      completeRoundPassively(game);
+      game.finishHand();
+      return game;
+    }
+
+    test(
+      'retire un joueur supprimé au showdown avant toute déclaration et débloque la main suivante',
+      () {
+        final game = reachChipsOnlyShowdown(3);
+
+        game.markDisconnected('p2');
+        game.removeDisconnectedPlayer('p2');
+
+        expect(game.pendingPots, hasLength(1));
+        final pot = game.pendingPots.single;
+        expect(pot.eligiblePlayerIds, <String>['p0', 'p1']);
+
+        game.declarePotResult('p0', pot.id, wins: true);
+        game.declarePotResult('p1', pot.id, wins: false);
+
+        expect(game.pendingPots, isEmpty);
+        expect(game.potAmount, 0);
+        expect(game.players[0].stack, 1020);
+        expect(
+          game.players.fold(0, (sum, player) => sum + player.stack),
+          3000,
+        );
+
+        game.newHand();
+        expect(game.phase, GamePhase.preflop);
+      },
+    );
+
+    test(
+      'règle immédiatement un pot en attente si la suppression complète les déclarations',
+      () {
+        final game = reachChipsOnlyShowdown(3);
+        final pot = game.pendingPots.single;
+
+        game.declarePotResult('p0', pot.id, wins: true);
+        game.declarePotResult('p1', pot.id, wins: false);
+        expect(game.pendingPots, hasLength(1));
+
+        game.markDisconnected('p2');
+        game.removeDisconnectedPlayer('p2');
+
+        expect(game.pendingPots, isEmpty);
+        expect(game.potAmount, 0);
+        expect(game.players[0].stack, 1020);
+
+        game.newHand();
+        expect(game.phase, GamePhase.preflop);
+      },
+    );
+
+    test(
+      'réinitialise les déclarations sans erreur si les joueurs restants ont tous perdu',
+      () {
+        final game = reachChipsOnlyShowdown(3);
+        final potId = game.pendingPots.single.id;
+
+        game.declarePotResult('p0', potId, wins: false);
+        game.declarePotResult('p1', potId, wins: false);
+
+        game.markDisconnected('p2');
+        game.removeDisconnectedPlayer('p2');
+
+        expect(game.pendingPots, hasLength(1));
+        final updatedPot = game.pendingPots.single;
+        expect(updatedPot.eligiblePlayerIds, <String>['p0', 'p1']);
+        expect(updatedPot.declarations, isEmpty);
+
+        game.declarePotResult('p0', potId, wins: true);
+        game.declarePotResult('p1', potId, wins: false);
+        expect(game.pendingPots, isEmpty);
+        expect(game.players[0].stack, 1020);
+      },
+    );
+
+    test(
+      'laisse les pots déjà attribués intacts et attribue le side pot restant au dernier survivant',
+      () {
+        final game = makeGame(3, stack: 200, tableMode: TableMode.chipsOnly);
+        game.players[0].stack = 50;
+        game.players[1].stack = 100;
+        game.players[2].stack = 200;
+        game.startGame();
+
+        var guard = 0;
+        while (!game.bettingRoundComplete) {
+          if (guard++ > 30) fail('Le tour all-in ne se termine pas');
+          final actor = game.players.firstWhere(
+            (player) => player.id == game.actingPlayerId,
+          );
+          if (actor.id == 'p0' || actor.id == 'p1') {
+            game.performBetAction(actor.id, BettingAction.allIn);
+          } else {
+            final actions = game.allowedActionsFor(actor.id);
+            game.performBetAction(
+              actor.id,
+              actions.contains(BettingAction.call)
+                  ? BettingAction.call
+                  : BettingAction.check,
+            );
+          }
+        }
+
+        game.revealFlop();
+        game.revealTurn();
+        game.revealRiver();
+        game.finishHand();
+
+        expect(game.pendingPots.map((pot) => pot.amount), <int>[150, 100]);
+        final mainPot = game.pendingPots.first;
+        game.declarePotResult('p0', mainPot.id, wins: true);
+        game.declarePotResult('p1', mainPot.id, wins: false);
+        game.declarePotResult('p2', mainPot.id, wins: false);
+        expect(game.players[0].stack, 150);
+        expect(game.pendingPots, hasLength(1));
+
+        game.markDisconnected('p2');
+        game.removeDisconnectedPlayer('p2');
+
+        expect(game.players[0].stack, 150);
+        expect(game.players[1].stack, 100);
+        expect(game.players[2].stack, 100);
+        expect(
+          game.players.fold(0, (sum, player) => sum + player.stack),
+          350,
+        );
+        expect(game.pendingPots, isEmpty);
+        expect(game.potAmount, 0);
+
+        game.newHand();
+        expect(game.phase, GamePhase.preflop);
+      },
+    );
+
+    test(
+      'règle le side pot à la suppression tout en laissant le pot principal confirmable',
+      () {
+        final game = makeGame(3, stack: 200, tableMode: TableMode.chipsOnly);
+        game.players[0].stack = 50;
+        game.players[1].stack = 100;
+        game.players[2].stack = 200;
+        game.startGame();
+
+        var guard = 0;
+        while (!game.bettingRoundComplete) {
+          if (guard++ > 30) fail('Le tour all-in ne se termine pas');
+          final actor = game.players.firstWhere(
+            (player) => player.id == game.actingPlayerId,
+          );
+          if (actor.id == 'p0' || actor.id == 'p1') {
+            game.performBetAction(actor.id, BettingAction.allIn);
+          } else {
+            final actions = game.allowedActionsFor(actor.id);
+            game.performBetAction(
+              actor.id,
+              actions.contains(BettingAction.call)
+                  ? BettingAction.call
+                  : BettingAction.check,
+            );
+          }
+        }
+
+        game.revealFlop();
+        game.revealTurn();
+        game.revealRiver();
+        game.finishHand();
+
+        expect(game.pendingPots.map((pot) => pot.amount), <int>[150, 100]);
+
+        game.markDisconnected('p2');
+        game.removeDisconnectedPlayer('p2');
+
+        expect(game.lastPayouts, hasLength(1));
+        expect(game.lastPayouts.single.playerId, 'p1');
+        expect(game.lastPayouts.single.amount, 100);
+        expect(game.lastPayouts.single.handLabel, 'Dernier joueur en jeu');
+
+        expect(game.pendingPots, hasLength(1));
+        final mainPot = game.pendingPots.single;
+        expect(mainPot.amount, 150);
+        expect(mainPot.eligiblePlayerIds, <String>['p0', 'p1']);
+        expect(game.potAmount, 150);
+        expect(game.newHand, throwsA(isA<GameException>()));
+
+        game.declarePotResult('p0', mainPot.id, wins: true);
+        game.declarePotResult('p1', mainPot.id, wins: false);
+
+        expect(game.pendingPots, isEmpty);
+        expect(game.potAmount, 0);
+        expect(game.players[0].stack, 150);
+        expect(game.players[1].stack, 100);
+        expect(game.players[2].stack, 100);
+        expect(
+          game.players.fold(0, (sum, player) => sum + player.stack),
+          350,
+        );
+        expect(
+          game.lastPayouts.map((p) => (p.playerId, p.amount)).toList(),
+          <(String, int)>[('p1', 100), ('p0', 150)],
+        );
+
+        game.newHand();
+        expect(game.phase, GamePhase.preflop);
+      },
+    );
+
+    test(
+      'ne modifie ni les stacks ni lastPayouts si un joueur est supprimé après règlement',
+      () {
+        final game = makeGame(2, tableMode: TableMode.cardsAndChips)
+          ..startGame();
+        completeRoundPassively(game);
+        game.revealFlop();
+        completeRoundPassively(game);
+        game.revealTurn();
+        completeRoundPassively(game);
+        game.revealRiver();
+        completeRoundPassively(game);
+        game.finishHand();
+
+        final stacksBefore = game.players.map((p) => p.stack).toList();
+        final payoutsBefore = game.lastPayouts
+            .map((p) => (p.playerId, p.amount, p.handLabel))
+            .toList();
+
+        game.markDisconnected('p1');
+        game.removeDisconnectedPlayer('p1');
+
+        expect(game.players.map((p) => p.stack).toList(), stacksBefore);
+        expect(
+          game.lastPayouts
+              .map((p) => (p.playerId, p.amount, p.handLabel))
+              .toList(),
+          payoutsBefore,
+        );
+      },
+    );
   });
 }
