@@ -147,6 +147,103 @@ void main() {
       expect(game.potAmount, 0);
       expect(game.bettingRoundComplete, isTrue);
     });
+
+    test(
+      'donne le bouton à la grosse blind précédente au passage de 3 à 2 joueurs quand le dealer quitte',
+      () {
+        final game = makeGame(3)..startGame();
+        final dealerId = game.dealerPlayerId!;
+        final smallBlindId = game.smallBlindPlayerId!;
+        final bigBlindId = game.bigBlindPlayerId!;
+        expect(dealerId, isNot('p0'));
+
+        completeRoundPassively(game);
+        finishHandPassively(game);
+
+        game.markDisconnected(dealerId);
+        game.removeDisconnectedPlayer(dealerId);
+        game.newHand();
+
+        expect(game.dealerPlayerId, bigBlindId);
+        expect(game.smallBlindPlayerId, bigBlindId);
+        expect(game.bigBlindPlayerId, smallBlindId);
+        expect(game.actingPlayerId, bigBlindId);
+
+        game.performBetAction(bigBlindId, BettingAction.fold);
+        game.newHand();
+
+        expect(game.dealerPlayerId, smallBlindId);
+        expect(game.smallBlindPlayerId, smallBlindId);
+        expect(game.bigBlindPlayerId, bigBlindId);
+      },
+    );
+
+    test(
+      'donne le bouton à la grosse blind précédente au passage de 4 à 2 joueurs',
+      () {
+        final game = makeGame(4)..startGame();
+        final prevSmallBlindId = game.smallBlindPlayerId!;
+        final prevBigBlindId = game.bigBlindPlayerId!;
+
+        completeRoundPassively(game);
+        finishHandPassively(game);
+
+        for (final player in game.players) {
+          if (player.id != prevSmallBlindId && player.id != prevBigBlindId) {
+            player.stack = 0;
+          }
+        }
+
+        game.newHand();
+
+        expect(game.dealerPlayerId, prevBigBlindId);
+        expect(game.smallBlindPlayerId, prevBigBlindId);
+        expect(game.bigBlindPlayerId, prevSmallBlindId);
+      },
+    );
+
+    test(
+      'conserve la rotation normale au passage de 3 à 2 joueurs si la grosse blind quitte',
+      () {
+        final game = GameService(
+          tableId: 'HU_DROP_BB',
+          tableMode: TableMode.cardsAndChips,
+          startingStack: 1000,
+          smallBlindAmount: 5,
+          bigBlindAmount: 10,
+          random: Random(18),
+        );
+        game.addPlayer(
+          id: 'host',
+          sessionToken: 'host-token',
+          name: 'Croupier',
+          isHost: true,
+          isDealerOnly: true,
+        );
+        for (var index = 1; index <= 3; index += 1) {
+          game.addPlayer(
+            id: 'p$index',
+            sessionToken: 't$index',
+            name: 'Joueur $index',
+          );
+        }
+        game.startGame();
+        final prevDealerId = game.dealerPlayerId!;
+        final prevSmallBlindId = game.smallBlindPlayerId!;
+        final prevBigBlindId = game.bigBlindPlayerId!;
+
+        completeRoundPassively(game);
+        finishHandPassively(game);
+
+        game.markDisconnected(prevBigBlindId);
+        game.removeDisconnectedPlayer(prevBigBlindId);
+        game.newHand();
+
+        expect(game.dealerPlayerId, prevSmallBlindId);
+        expect(game.smallBlindPlayerId, prevSmallBlindId);
+        expect(game.bigBlindPlayerId, prevDealerId);
+      },
+    );
   });
 
   group('Tours de mise', () {
