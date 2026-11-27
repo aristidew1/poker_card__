@@ -133,7 +133,11 @@ class ClientConnection extends ChangeNotifier {
     }
   }
 
-  void revealCards() => _send(const NetworkMessage(MessageType.revealCards));
+  void revealCards(int handId) => _send(
+    NetworkMessage(MessageType.revealCards, <String, Object?>{
+      'handId': handId,
+    }),
+  );
 
   void performBetAction(BettingAction action, {int? raiseTo}) => _send(
     NetworkMessage(MessageType.betAction, <String, Object?>{

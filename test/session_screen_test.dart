@@ -322,6 +322,52 @@ void main() {
   );
 
   testWidgets(
+    'une confirmation ouverte au showdown expire à la donne suivante',
+    (tester) async {
+      final host = (await tester.runAsync(
+        () => HostServer.start(hostName: 'Host', preferredPort: 0),
+      ))!;
+
+      try {
+        host.game.addPlayer(id: 'p1', sessionToken: 't1', name: 'Alice');
+        host.startGame();
+        host.revealFlop();
+        host.revealTurn();
+        host.revealRiver();
+        host.finishHand();
+
+        await tester.pumpWidget(MaterialApp(home: SessionScreen.host(host)));
+        await tester.pumpAndSettle();
+
+        final revealButton = find.text('MONTRER MES CARTES À LA TABLE');
+        await tester.ensureVisible(revealButton);
+        await tester.tap(revealButton);
+        await tester.pumpAndSettle();
+        expect(find.text('Montrer vos cartes ?'), findsOneWidget);
+
+        host.newHand();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('MONTRER À LA TABLE'));
+        await tester.pumpAndSettle();
+
+        expect(host.hostSnapshot.handNumber, 2);
+        expect(host.hostSnapshot.recipient!.revealedCards, isEmpty);
+
+        await tester.ensureVisible(revealButton);
+        await tester.tap(revealButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('MONTRER À LA TABLE'));
+        await tester.pumpAndSettle();
+
+        expect(host.hostSnapshot.recipient!.revealedCards, hasLength(2));
+      } finally {
+        await tester.runAsync(() => host.stop());
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
     'maintient les confirmations du pot principal accessibles si la suppression règle le side pot',
     (tester) async {
       final host = await tester.runAsync(
