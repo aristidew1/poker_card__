@@ -1,0 +1,18 @@
+(aris-poker) {
+	root * /srv/aris-poker/current
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cache-Control "no-cache"
+		-Server
+	}
+
+	try_files {path} /index.html
+	file_server
+}
+
+poker.aristidew.com {
+	import aris-poker
+}

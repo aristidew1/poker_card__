@@ -98,7 +98,62 @@ Le `GameService` détient l'état complet. Le serveur ne sérialise jamais cet
 uniquement les cartes privées du destinataire et les cartes explicitement
 révélées.
 
-## Déploiement Vercel
+## Déploiement sur le VPS
+
+Le domaine conservé est `poker.aristidew.com`. La version Web compilée est servie
+directement par Caddy, sans backend ni secret. Le serveur de table embarqué dans
+l’application mobile reste utilisé pour les parties locales.
+
+La migration DNS a été effectuée chez Porkbun le 12 novembre 2026. Le certificat
+public Let’s Encrypt et le parcours depuis le dashboard jusqu’au formulaire de
+connexion ont été vérifiés en HTTPS sur le VPS.
+
+Depuis `/root/Project/Aris/poker_card__` sur le VPS :
+
+```sh
+git pull --ff-only
+bash scripts/vercel-build.sh
+sudo bash scripts/vps-deploy.sh
+```
+
+Le script de compilation historique est également utilisable sans Vercel :
+il installe Flutter 3.44.8 dans `/tmp/flutter-3.44.8` si nécessaire et compile
+le site dans `build/web`. La publication copie uniquement ces fichiers dans
+`/srv/aris-poker/releases/`, puis bascule atomiquement le lien `current`.
+La précédente version est conservée via le lien `previous`.
+
+Configuration initiale de Caddy :
+
+```sh
+sudo install -m 0644 deploy/poker.caddy /etc/caddy/aris-poker.caddy
+```
+
+Ajouter `import /etc/caddy/aris-poker.caddy` à `/etc/caddy/Caddyfile`, puis :
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+```
+
+Chez Porkbun, le CNAME `poker` pointe vers `aristidew.com` (TTL 600), en remplacement
+de `61741b6a41b816af.vercel-dns-017.com`. Le domaine racine pointe vers le VPS,
+à l’adresse `13.140.145.178`. Caddy a obtenu le certificat HTTPS via HTTP-01,
+sans utiliser les anciens TXT `_acme-challenge` du domaine racine.
+
+Pour revenir à la version précédente après une mise à jour :
+
+```sh
+sudo bash -c 'cd /srv/aris-poker && ln -s "$(readlink previous)" .rollback && mv -Tf .rollback current'
+```
+
+Le serveur renvoie `index.html` pour les routes de l’application et conserve
+les en-têtes de sécurité de l’hébergement précédent. Le moteur CanvasKit est
+chargé depuis les fichiers du VPS via `web/flutter_bootstrap.js`.
+La version Web ne crée
+pas de table et, en HTTPS, nécessite un endpoint `wss://` pour rejoindre une
+partie : le changement d’hébergement ne modifie pas ces limites existantes.
+
+## Ancien déploiement Vercel
 
 Le dépôt contient une cible Flutter Web et un `vercel.json` complet. Dans
 Vercel, importez le dépôt avec le preset **Other** : le script de build installe

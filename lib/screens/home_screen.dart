@@ -148,7 +148,7 @@ class HomeScreen extends StatelessWidget {
                 Flexible(
                   child: Text(
                     kIsWeb
-                        ? 'Client Web hébergé sur Vercel'
+                        ? 'Client Web'
                         : 'Aucune connexion Internet requise',
                     style: const TextStyle(color: Colors.white38),
                   ),
