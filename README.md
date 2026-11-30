@@ -127,7 +127,7 @@ Après modification de la main de démonstration, régénérer les données avec
 le moteur Hold’em de l’application.
 
 ```sh
-/tmp/flutter-3.44.8/bin/dart scripts/generate-demo-hand.dart > demo/hand-data.js
+/tmp/flutter-3.44.8/bin/dart scripts/generate_demo_hand.dart > demo/hand-data.js
 ```
 
 Configuration initiale de Caddy :
