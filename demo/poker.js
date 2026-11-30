@@ -3,6 +3,11 @@ import { hand } from './hand-data.js';
 const byId = (id) => document.getElementById(id);
 const cardTemplate = byId('card-template');
 const table = byId('table-scene');
+const experience = byId('experience');
+const cameraFrame = byId('casino-frame');
+const gameUI = byId('game-ui');
+const dealer = byId('dealer-character');
+const dealerCard = byId('dealer-card');
 const potValue = byId('pot-value');
 const primaryAction = byId('primary-action');
 const secondaryAction = byId('secondary-action');
@@ -44,6 +49,107 @@ const replayNotes = [
 let phase = 'decision';
 let street = 0;
 let folded = false;
+let cameraUpdate = 0;
+let dealerFlight;
+let dealerGreeted = false;
+
+const clamp = (value) => Math.min(1, Math.max(0, value));
+const ease = (value) => value * value * (3 - 2 * value);
+
+function scrollContainer() {
+  return document.fullscreenElement === salon ? salon : window;
+}
+
+function sceneOverflow() {
+  const viewportHeight = document.fullscreenElement === salon ? salon.clientHeight : window.innerHeight;
+  return Math.max(0, table.clientHeight - viewportHeight);
+}
+
+function updateCamera() {
+  cameraUpdate = 0;
+  const sceneWidth = table.clientWidth;
+  const sceneHeight = table.clientHeight;
+  const worldWidth = Math.max(sceneWidth, sceneHeight * 1672 / 941);
+  const worldHeight = worldWidth * 941 / 1672;
+  const portrait = sceneWidth < sceneHeight;
+  const closeZoom = Math.max(1, sceneHeight / worldHeight / (portrait ? .52 : .48));
+  const distance = Math.max(1, experience.offsetHeight - sceneHeight);
+  const overflow = sceneOverflow();
+  const scrolled = -experience.getBoundingClientRect().top - overflow;
+  const progress = reducedMotion.matches ? 0 : clamp(scrolled / distance);
+  const pullback = ease(clamp(progress / .9));
+  const fade = ease(clamp((progress - .025) / .37));
+
+  table.style.setProperty('--camera-width', `${worldWidth}px`);
+  table.style.setProperty('--pin-top', `${-overflow}px`);
+  table.style.setProperty('--camera-zoom', String(closeZoom + (1 - closeZoom) * pullback));
+  table.style.setProperty('--game-opacity', String(1 - fade));
+  table.style.setProperty('--game-scale', String(1 - .16 * fade));
+  gameUI.inert = fade > .8;
+  if (progress === 0) dealerGreeted = false;
+  if (progress > .82 && !dealerGreeted) {
+    dealerGreeted = true;
+    dealer.animate([
+      { transform: 'rotate(0deg)' },
+      { transform: 'translateY(1.7%) rotate(1.4deg)', offset: .44 },
+      { transform: 'rotate(0deg)' },
+    ], { duration: 720, easing: 'ease-in-out' });
+  }
+}
+
+function scheduleCamera() {
+  if (!cameraUpdate) cameraUpdate = requestAnimationFrame(updateCamera);
+}
+
+function setMotion() {
+  experience.classList.toggle('is-cinematic', !reducedMotion.matches);
+  scheduleCamera();
+}
+
+window.addEventListener('scroll', scheduleCamera, { passive: true });
+window.addEventListener('resize', scheduleCamera, { passive: true });
+salon.addEventListener('scroll', scheduleCamera, { passive: true });
+reducedMotion.addEventListener('change', setMotion);
+new ResizeObserver(scheduleCamera).observe(table);
+setMotion();
+
+byId('salon-link').addEventListener('click', (event) => {
+  if (reducedMotion.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const distance = experience.offsetHeight - table.offsetHeight;
+  scrollContainer().scrollBy({
+    top: experience.getBoundingClientRect().top + sceneOverflow() + distance * .94,
+    behavior: 'smooth',
+  });
+});
+
+function dealFromDealer(boardIndex) {
+  if (reducedMotion.matches) return;
+
+  dealer.getAnimations().forEach((animation) => animation.cancel());
+  dealer.animate([
+    { transform: 'rotate(0deg)' },
+    { transform: 'translate(-1%, 1.6%) rotate(-1.5deg)', offset: .33 },
+    { transform: 'rotate(0deg)' },
+  ], { duration: 570, easing: 'ease-in-out' });
+
+  dealerFlight?.cancel();
+  dealerCard.hidden = false;
+  const from = dealerCard.getBoundingClientRect();
+  const target = byId('board-cards').children[boardIndex].getBoundingClientRect();
+  const zoom = cameraFrame.getBoundingClientRect().width / cameraFrame.offsetWidth;
+  const x = (target.left + target.width / 2 - from.left - from.width / 2) / zoom;
+  const y = (target.top + target.height / 2 - from.top - from.height / 2) / zoom;
+  const flight = dealerCard.animate([
+    { opacity: 0, transform: 'rotate(-20deg) scale(.8)' },
+    { opacity: 1, offset: .17 },
+    { opacity: 0, transform: `translate(${x}px, ${y}px) rotate(12deg) scale(.85)` },
+  ], { duration: 420, easing: 'cubic-bezier(.15, .55, .4, 1)', fill: 'both' });
+  dealerFlight = flight;
+  flight.finished.then(() => {
+    if (dealerFlight === flight) dealerCard.hidden = true;
+  }, () => {});
+}
 
 byId('about-toggle').addEventListener('click', () => about.showModal());
 if (location.hash === '#application') about.showModal();
@@ -301,7 +407,7 @@ function renderPanel() {
 }
 
 function render() {
-  byId('experience').dataset.mode = phase;
+  experience.dataset.mode = phase;
   renderTable();
   renderTimeline();
   renderPanel();
@@ -313,6 +419,8 @@ function restart() {
   folded = false;
   playSound('cards');
   render();
+  scrollContainer().scrollBy({ top: experience.getBoundingClientRect().top, behavior: 'instant' });
+  scheduleCamera();
   primaryAction.focus({ preventScroll: true });
 }
 
@@ -321,11 +429,13 @@ primaryAction.addEventListener('click', () => {
     case 'decision':
       playSound('chips');
       sendChipsToPot();
+      dealFromDealer(3);
       phase = 'turn';
       street = 1;
       break;
     case 'turn':
       playSound('cards');
+      dealFromDealer(4);
       phase = 'river';
       street = 2;
       break;
