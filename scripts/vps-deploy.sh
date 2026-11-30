@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 build_dir="$repo_dir/build/web"
+demo_dir="$repo_dir/demo"
 deploy_dir=/srv/aris-poker
 revision="$(git -C "$repo_dir" rev-parse --short=12 HEAD)"
 release_id="$(date -u +%Y%m%dT%H%M%S)-${revision}-$$"
@@ -20,8 +21,19 @@ for file in index.html flutter_bootstrap.js main.dart.js manifest.json favicon.s
   fi
 done
 
-install -d -m 0755 "$deploy_dir" "$deploy_dir/releases" "$release_dir"
+for file in index.html poker.css poker.js hand-data.js table.webp table-portrait.webp; do
+  if [[ ! -s "$demo_dir/$file" ]]; then
+    printf 'Missing demo file: %s\n' "$file" >&2
+    exit 1
+  fi
+done
+
+install -d -m 0755 "$deploy_dir" "$deploy_dir/releases" "$release_dir" "$release_dir/app" "$release_dir/demo"
 cp -R -- "$build_dir/." "$release_dir/"
+# Keep the Flutter build's root-relative URLs while giving the demo the home page.
+mv -- "$release_dir/index.html" "$release_dir/app/index.html"
+cp -R -- "$demo_dir/." "$release_dir/demo/"
+mv -- "$release_dir/demo/index.html" "$release_dir/index.html"
 find "$release_dir" -type d -exec chmod 0755 {} +
 find "$release_dir" -type f -exec chmod 0644 {} +
 

@@ -100,9 +100,10 @@ révélées.
 
 ## Déploiement sur le VPS
 
-Le domaine conservé est `poker.aristidew.com`. La version Web compilée est servie
-directement par Caddy, sans backend ni secret. Le serveur de table embarqué dans
-l’application mobile reste utilisé pour les parties locales.
+Sur `poker.aristidew.com`, l’accueil permet de jouer et d’analyser une main de
+Texas Hold’em. Le lien « Ouvrir l’app » mène au client Web Flutter sous `/app/`.
+Caddy sert ces deux interfaces statiques. Les parties locales utilisent le
+serveur de table embarqué dans l’application mobile.
 
 La migration DNS a été effectuée chez Porkbun le 12 novembre 2026. Le certificat
 public Let’s Encrypt et le parcours depuis le dashboard jusqu’au formulaire de
@@ -118,9 +119,16 @@ sudo bash scripts/vps-deploy.sh
 
 Le script de compilation historique est également utilisable sans Vercel :
 il installe Flutter 3.44.8 dans `/tmp/flutter-3.44.8` si nécessaire et compile
-le site dans `build/web`. La publication copie uniquement ces fichiers dans
+le client dans `build/web`. La publication assemble le client et `demo/` dans
 `/srv/aris-poker/releases/`, puis bascule atomiquement le lien `current`.
 La précédente version est conservée via le lien `previous`.
+
+Après modification de la main de démonstration, régénérer les données avec
+le moteur Hold’em de l’application.
+
+```sh
+/tmp/flutter-3.44.8/bin/dart scripts/generate-demo-hand.dart > demo/hand-data.js
+```
 
 Configuration initiale de Caddy :
 
@@ -146,12 +154,9 @@ Pour revenir à la version précédente après une mise à jour :
 sudo bash -c 'cd /srv/aris-poker && ln -s "$(readlink previous)" .rollback && mv -Tf .rollback current'
 ```
 
-Le serveur renvoie `index.html` pour les routes de l’application et conserve
-les en-têtes de sécurité de l’hébergement précédent. Le moteur CanvasKit est
-chargé depuis les fichiers du VPS via `web/flutter_bootstrap.js`.
-La version Web ne crée
-pas de table et, en HTTPS, nécessite un endpoint `wss://` pour rejoindre une
-partie : le changement d’hébergement ne modifie pas ces limites existantes.
+Le moteur CanvasKit est chargé depuis les fichiers du VPS via
+`web/flutter_bootstrap.js`. Les tables sont créées dans l’app mobile. En HTTPS,
+le client Web nécessite un endpoint `wss://` pour rejoindre une partie.
 
 ## Ancien déploiement Vercel
 
