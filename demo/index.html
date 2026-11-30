@@ -23,11 +23,16 @@
               <img class="casino-backdrop" id="casino-backdrop" src="/demo/table-croupiere.webp" width="1672" height="941" alt="" fetchpriority="high">
               <canvas class="casino-backdrop casino-depth" id="casino-depth" hidden></canvas>
               <span class="dealer-detail dealer-mouth" id="dealer-mouth"></span>
-              <span class="dealer-detail dealer-hand" id="dealer-hand"></span>
-              <span class="dealer-origin" id="dealer-origin"></span>
+              <span class="dealer-detail dealer-breath"></span>
+              <canvas class="dealer-eyes" id="dealer-eyes" width="125" height="48" aria-hidden="true"></canvas>
+              <canvas class="dealer-grip" id="dealer-grip" width="252" height="148" aria-hidden="true"></canvas>
+              <span class="dealer-deck" aria-hidden="true"><i></i></span>
             </div>
           </div>
           <div class="table-glow" aria-hidden="true"></div>
+          <div class="dealer-foreground" aria-hidden="true">
+            <div class="casino-frame"><canvas class="dealer-grip" id="dealer-fingers" width="252" height="148"></canvas></div>
+          </div>
           <div class="game-ui" id="game-ui">
             <header class="table-header">
               <h1 id="titre" class="brand"><span class="brand-mark" aria-hidden="true">♠</span> Local Poker</h1>
@@ -52,7 +57,7 @@
               <div class="board">
                 <span class="street-label" id="table-street">Flop</span>
                 <div class="pot">
-                  <span class="chip-stack" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="pot-chips-anchor" aria-hidden="true"><span class="pot-chips"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
                   <span class="pot-label">Pot</span>
                   <strong id="pot-value">72</strong>
                 </div>
@@ -69,7 +74,7 @@
                 </div>
               </div>
             </div>
-            <div class="table-chips table-chips-gold" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="table-chips table-chips-gold" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
             <div class="table-chips table-chips-red" aria-hidden="true"><i></i><i></i><i></i></div>
 
             <div class="timeline" id="timeline" hidden>
@@ -117,9 +122,9 @@
           <div class="speech-bubble">
             <p class="speech-speaker">La croupière</p>
             <div class="speech-lines" aria-live="polite" aria-atomic="true">
-              <p class="speech-line">Bienvenue à ma table. Crée ta partie sur ton téléphone, puis fais scanner ton QR code à tes amis.</p>
-              <p class="speech-line">Invite tes amis avec ton QR code. Je distribue le Texas Hold’em de deux à dix joueurs ou le Tarot français de trois à cinq.</p>
-              <p class="speech-line">Connectez-vous au même Wi-Fi ou au même point d’accès. Chacun voit sa main sur son téléphone, même sans Internet. Prêt à distribuer&nbsp;?</p>
+              <p class="speech-line">Bienvenue à ma table. Tu veux y inviter tes amis ?</p>
+              <p class="speech-line">Je distribue le Texas Hold’em de 2 à 10 joueurs, ou le Tarot français de 3 à 5.</p>
+              <p class="speech-line">Connectez vos téléphones au même Wi-Fi et fais scanner ton QR code à tes amis. Je distribue même sans Internet.</p>
             </div>
             <div class="speech-actions">
               <button type="button" class="app-link" id="speech-next" hidden>Continuer</button>

@@ -1,0 +1,4 @@
+Card faces by Byron Knoll, released into the public domain.
+https://byronknoll.blogspot.com/2011/03/vector-playing-cards.html
+Source artwork: https://github.com/notpeter/Vector-Playing-Cards/tree/master/cards-svg
+The local WebP atlas contains the nine faces used in this hand.

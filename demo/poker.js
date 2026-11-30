@@ -1,5 +1,6 @@
 import { hand } from './hand-data.js';
 import { createDepthRenderer } from './camera-depth.js';
+import { animateDealer } from './dealer.js';
 
 const byId = (id) => document.getElementById(id);
 const cardTemplate = byId('card-template');
@@ -8,8 +9,8 @@ const experience = byId('experience');
 const gameUI = byId('game-ui');
 const drawDepth = createDepthRenderer(byId('casino-depth'), byId('casino-backdrop'));
 const dealerMouth = byId('dealer-mouth');
-const dealerHand = byId('dealer-hand');
-const dealerOrigin = byId('dealer-origin');
+const dealerDeck = document.querySelector('.dealer-deck i');
+const potChips = document.querySelector('.pot-chips-anchor');
 const speech = byId('salon-details');
 const speechLines = [...speech.querySelectorAll('.speech-line')];
 const welcome = speechLines[0].textContent;
@@ -24,6 +25,7 @@ const resetAction = byId('reset-hand');
 const streetButtons = [...document.querySelectorAll('.street-step')];
 const streetNames = ['Flop', 'Turn', 'River'];
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const dealer = animateDealer(byId('casino-backdrop'), reducedMotion);
 const soundToggles = [byId('sound-toggle'), byId('speech-sound')];
 const fullscreenToggle = byId('fullscreen-toggle');
 const salon = byId('salon');
@@ -42,6 +44,7 @@ const suits = {
   D: { mark: '♦', name: 'carreau', red: true },
   C: { mark: '♣', name: 'trèfle', red: false },
 };
+const printedFaces = ['QS', '7S', '2D', 'JS', '2C', 'AS', 'KS', 'QH', 'QC'];
 const rankNames = { A: 'As', K: 'Roi', Q: 'Dame', J: 'Valet' };
 const winningCards = new Set(['QS', 'QH', 'QC', '2D', '2C']);
 const percentage = new Intl.NumberFormat('fr-FR', {
@@ -62,6 +65,7 @@ let street = 0;
 let folded = false;
 let cameraUpdate = 0;
 let dealing = false;
+let opening;
 let speechIndex;
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
@@ -140,15 +144,18 @@ function updateCamera() {
   const overflow = sceneOverflow();
   const scrolled = -experience.getBoundingClientRect().top - overflow;
   const progress = reducedMotion.matches ? 0 : clamp(scrolled / distance);
+  if (progress > .012 || reducedMotion.matches) opening?.abort();
   const pullback = ease(clamp(progress / .42));
   const fade = ease(clamp((progress - .012) / .19));
 
   table.style.setProperty('--camera-width', `${worldWidth}px`);
   experience.style.setProperty('--pin-top', `${-overflow}px`);
-  table.style.setProperty('--camera-zoom', String(closeZoom + (1 - closeZoom) * pullback));
+  const zoom = closeZoom + (1 - closeZoom) * pullback;
+  table.style.setProperty('--camera-zoom', String(zoom));
+  dealer.camera(worldHeight * zoom * .745 < sceneHeight && !reducedMotion.matches);
   drawDepth(Math.sin(Math.PI * pullback));
   table.style.setProperty('--game-opacity', String(1 - fade));
-  table.style.setProperty('--game-scale', String(1 - .16 * fade));
+  table.style.setProperty('--world-scale', String(zoom / closeZoom));
   gameUI.inert = fade > .8;
   if (loungeGain) loungeGain.gain.setTargetAtTime(soundEnabled ? .045 + pullback * .025 : 0, audio.currentTime, .14);
   showSpeech(reducedMotion.matches ? null : speechStops.filter((stop) => progress >= stop).length - 1);
@@ -167,7 +174,7 @@ window.addEventListener('scroll', scheduleCamera, { passive: true });
 window.addEventListener('resize', scheduleCamera, { passive: true });
 salon.addEventListener('scroll', scheduleCamera, { passive: true });
 reducedMotion.addEventListener('change', setMotion);
-new ResizeObserver(scheduleCamera).observe(table);
+new ResizeObserver(() => { scheduleCamera(); positionAward(); }).observe(table);
 setMotion();
 if (location.hash === '#salon-details' && !reducedMotion.matches) {
   requestAnimationFrame(() => goToSpeech(0, 'instant'));
@@ -181,15 +188,22 @@ byId('salon-link').addEventListener('click', (event) => {
 
 speechNext.addEventListener('click', () => goToSpeech(speechIndex + 1));
 
-async function dealFromDealer(boardIndex) {
+async function dealFromDealer(boardIndex, tempo = 1, signal) {
   const game = gameUI.getBoundingClientRect();
-  const origin = dealerOrigin.getBoundingClientRect();
+  const origin = dealerDeck.getBoundingClientRect();
   const target = byId('board-cards').children[boardIndex].getBoundingClientRect();
   const scale = game.width / gameUI.offsetWidth;
   const width = target.width / scale;
   const height = target.height / scale;
-  const x = (origin.x - target.left - target.width / 2) / scale;
-  const y = (origin.y - target.top - target.height / 2) / scale;
+  const x = (origin.left + origin.width / 2 - target.left - target.width / 2) / scale;
+  const y = (origin.top + origin.height / 2 - target.top - target.height / 2) / scale;
+  const frame = dealerDeck.closest('.casino-frame');
+  const deckScale = frame.getBoundingClientRect().width / frame.offsetWidth;
+  // The deck is held crosswise. Rotate the single card out of that grip
+  // in the plane of the felt, accounting for its foreshortened near edge.
+  const sourceX = dealerDeck.offsetWidth * deckScale / scale / height;
+  const sourceY = dealerDeck.offsetHeight * deckScale / scale / width;
+  const gripPose = `rotate(-10deg) scale(${sourceX}, ${sourceY}) rotate(-90deg)`;
   const flight = document.createElement('span');
   flight.className = 'dealer-flight';
   flight.setAttribute('aria-hidden', 'true');
@@ -203,35 +217,35 @@ async function dealFromDealer(boardIndex) {
   inner.className = 'dealer-flight-inner';
   const back = makeCard('back');
   const face = makeCard(hand.board[boardIndex]);
-  back.classList.remove('is-new');
-  face.classList.remove('is-new');
   face.classList.add('dealer-flight-face');
   inner.append(back, face);
   flight.append(inner);
   gameUI.append(flight);
 
-  dealerHand.getAnimations().forEach((animation) => animation.cancel());
-  dealerHand.animate([
-    { opacity: 0, transform: 'translateY(0)' },
-    { opacity: 1, transform: 'translate(3%, 4%) rotate(-2deg)', offset: .27 },
-    { opacity: 0, transform: 'translateY(0)' },
-  ], { duration: 510, easing: 'ease-in-out' });
-
-  playSound('slide', .065);
+  dealer.deal();
+  playSound('slide', .085 * tempo, -.3);
   const slide = flight.animate([
-    { transform: `translate(${x}px, ${y}px) rotate(-23deg) scale(.37)`, opacity: 0, offset: 0 },
-    { opacity: 1, offset: .16 },
-    { transform: `translate(${x * .19}px, ${y * .19 - 8}px) rotate(6deg) scale(.94)`, offset: .76 },
-    { transform: 'translate(0, 0) rotate(0) scale(1)', opacity: 1 },
-  ], { delay: 65, duration: 390, easing: 'cubic-bezier(.22, .58, .36, 1)', fill: 'both' });
-  await slide.finished.catch(() => {});
-  playSound('flip', .12);
+    { transform: `translate(${x}px, ${y}px) ${gripPose}`, offset: 0 },
+    { transform: `translate(${x + 5}px, ${y + 3}px) ${gripPose}`, offset: .13 },
+    { transform: `translate(${x * .64}px, ${y * .68}px) rotate(-6deg) scale(${1 + (sourceX - 1) * .65}, ${1 + (sourceY - 1) * .65}) rotate(-65deg)`, offset: .36 },
+    { transform: `translate(${x * .08}px, ${y * .09}px) rotate(0deg) scale(1) rotate(-11deg)`, offset: .75 },
+    { transform: 'translate(0, 0) rotate(0deg) scale(1) rotate(0deg)' },
+  ], { duration: 650 * tempo, easing: 'linear', fill: 'both' });
+  playSound('flip', .58 * tempo);
   const flip = inner.animate([
     { transform: 'rotateY(0)' },
-    { transform: 'translateY(-5px) rotateY(90deg)', offset: .5 },
+    { transform: 'translateY(-8px) rotateY(86deg)', offset: .48 },
+    { transform: 'translateY(-1px) rotateY(173deg)', offset: .87 },
     { transform: 'rotateY(180deg)' },
-  ], { duration: 285, easing: 'ease-in-out', fill: 'forwards' });
-  await flip.finished.catch(() => {});
+  ], { delay: 265 * tempo, duration: 345 * tempo, easing: 'ease-in-out', fill: 'both' });
+  function cancel() {
+    slide.cancel();
+    flip.cancel();
+    flight.remove();
+  }
+  signal?.addEventListener('abort', cancel, { once: true });
+  await Promise.all([slide.finished, flip.finished]).catch(() => {});
+  signal?.removeEventListener('abort', cancel);
   return flight;
 }
 
@@ -245,10 +259,16 @@ const soundProfiles = {
   flip: { taps: [0], frequency: 1680, duration: .12, gain: .125, ring: 215 },
 };
 
-function playSound(kind, delay = 0) {
+function playSound(kind, delay = 0, pan = 0) {
   if (!soundEnabled || audio?.state !== 'running') return;
   const { taps, frequency, duration, gain, ring, endFrequency } = soundProfiles[kind];
 
+  const output = audio.createStereoPanner ? audio.createStereoPanner() : effectsGain;
+  if (output !== effectsGain) {
+    output.pan.setValueAtTime(pan, audio.currentTime + delay);
+    if (kind === 'slide') output.pan.linearRampToValueAtTime(0, audio.currentTime + delay + duration);
+    output.connect(effectsGain);
+  }
   for (const [index, time] of taps.entries()) {
     const source = audio.createBufferSource();
     const filter = audio.createBiquadFilter();
@@ -262,7 +282,8 @@ function playSound(kind, delay = 0) {
     envelope.gain.setValueAtTime(.001, at);
     envelope.gain.exponentialRampToValueAtTime(gain, at + (kind === 'slide' ? .035 : .008));
     envelope.gain.exponentialRampToValueAtTime(.001, at + duration);
-    source.connect(filter).connect(envelope).connect(effectsGain);
+    source.connect(filter).connect(envelope).connect(output);
+    if (output !== effectsGain && index === taps.length - 1) source.onended = () => output.disconnect();
     source.start(at);
     source.stop(at + duration);
 
@@ -273,7 +294,7 @@ function playSound(kind, delay = 0) {
       tone.frequency.value = ring - index * 65;
       tail.gain.setValueAtTime(.025, at);
       tail.gain.exponentialRampToValueAtTime(.001, at + .07);
-      tone.connect(tail).connect(effectsGain);
+      tone.connect(tail).connect(output);
       tone.start(at);
       tone.stop(at + .07);
     }
@@ -355,19 +376,6 @@ if (document.fullscreenEnabled && salon.requestFullscreen) {
   });
 }
 
-if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-  table.addEventListener('pointermove', (event) => {
-    if (reducedMotion.matches) return;
-    const rect = table.getBoundingClientRect();
-    table.style.setProperty('--light-x', `${(event.clientX - rect.left) / rect.width * 100}%`);
-    table.style.setProperty('--light-y', `${(event.clientY - rect.top) / rect.height * 100}%`);
-  });
-  table.addEventListener('pointerleave', () => {
-    table.style.removeProperty('--light-x');
-    table.style.removeProperty('--light-y');
-  });
-}
-
 function makeCard(code) {
   const card = cardTemplate.content.firstElementChild.cloneNode(true);
   if (code === 'back') {
@@ -378,6 +386,11 @@ function makeCard(code) {
     const suit = suits[code.at(-1)];
     const rank = code.slice(0, -1);
     card.dataset.red = String(suit.red);
+    const print = printedFaces.indexOf(code);
+    if (print !== -1) {
+      card.classList.add('printed');
+      card.style.setProperty('--face-position', `${print * 100 / (printedFaces.length - 1)}%`);
+    }
     card.setAttribute('aria-label', `${rankNames[rank] ?? rank} de ${suit.name}`);
     card.querySelector('.card-pip').textContent = suit.mark;
     for (const corner of card.querySelectorAll('.card-corner')) {
@@ -385,7 +398,6 @@ function makeCard(code) {
       corner.querySelector('small').textContent = suit.mark;
     }
   }
-  card.classList.add('is-new');
   return card;
 }
 
@@ -438,11 +450,20 @@ function renderTable() {
   renderPot(pot);
 }
 
+function positionAward() {
+  const scale = gameUI.getBoundingClientRect().width / gameUI.offsetWidth;
+  const from = potChips.getBoundingClientRect();
+  const to = byId('opponent-cards').getBoundingClientRect();
+  table.style.setProperty('--award-x', `${(to.right - from.left) / scale + 7}px`);
+  table.style.setProperty('--award-y', `${(to.bottom - from.bottom) / scale}px`);
+}
+
 function renderPot(pot) {
+  table.dataset.called = String(pot === potAfterCall);
   if (potValue.textContent === String(pot)) return;
   potValue.textContent = pot;
   if (reducedMotion.matches) return;
-  const badge = potValue.parentElement;
+  const badge = potValue;
   badge.getAnimations().forEach((animation) => animation.cancel());
   badge.animate(
     [{ transform: 'translateY(-3px) scale(1.09)', offset: 0.36 }],
@@ -451,22 +472,23 @@ function renderPot(pot) {
 }
 
 function sendChipsToPot() {
-  const scene = table.getBoundingClientRect();
-  const from = byId('player-cards').getBoundingClientRect();
-  const to = potValue.parentElement.getBoundingClientRect();
+  const scene = gameUI.getBoundingClientRect();
+  const scale = scene.width / gameUI.offsetWidth;
+  const from = document.querySelector('.table-chips-gold').getBoundingClientRect();
+  const to = potChips.getBoundingClientRect();
   return Promise.all([-12, 0, 12].map((shift) => {
     const chip = document.createElement('span');
     chip.className = 'flying-chip';
     chip.setAttribute('aria-hidden', 'true');
-    chip.style.left = `${from.left + from.width / 2 - scene.left + shift}px`;
-    chip.style.top = `${from.top - scene.top + 10}px`;
-    table.append(chip);
-    const travelX = to.left + to.width / 2 - from.left - from.width / 2 - shift;
-    const travelY = to.top + to.height / 2 - from.top - 10;
+    chip.style.left = `${(from.left + from.width / 2 - scene.left) / scale + shift * .25}px`;
+    chip.style.top = `${(from.top + from.height / 2 - scene.top) / scale}px`;
+    gameUI.append(chip);
+    const travelX = (to.left + to.width / 2 - from.left - from.width / 2) / scale - shift * .25;
+    const travelY = (to.top + to.height / 2 - from.top - from.height / 2) / scale;
     const flight = chip.animate([
       { opacity: 0, transform: 'scale(.8)' },
       { opacity: 1, offset: .12 },
-      { transform: `translate(${shift * 1.2}px, ${travelY * .48}px) rotate(-35deg)`, offset: .46 },
+      { transform: `translate(${travelX * .54 + shift * .4}px, ${travelY * .58}px) rotate(-35deg)`, offset: .46 },
       { opacity: 1, offset: .83 },
       { opacity: 0, transform: `translate(${travelX}px, ${travelY}px) rotate(-75deg) scale(.7)` },
     ], { duration: 318, delay: (shift + 12) * 2, easing: 'cubic-bezier(.15, .55, .4, 1)', fill: 'both' });
@@ -487,6 +509,7 @@ async function advanceStreet(nextPhase, nextStreet) {
 
   try {
     if (calling) {
+      table.dataset.betting = 'true';
       if (animated) await sendChipsToPot();
       playSound('chips');
       renderPot(potAfterCall);
@@ -495,15 +518,13 @@ async function advanceStreet(nextPhase, nextStreet) {
     if (animated) flight = await dealFromDealer(nextStreet + 2);
     else playSound('flip');
   } finally {
+    delete table.dataset.betting;
     phase = nextPhase;
     street = nextStreet;
     dealing = false;
     resetAction.disabled = false;
     render();
-    if (flight) {
-      byId('board-cards').children[nextStreet + 2].classList.remove('is-new');
-      flight.remove();
-    }
+    flight?.remove();
     status.textContent = `${streetNames[street]}. ${hand.streets[street].playerMadeHand}.`;
     if (hadFocus && document.activeElement === document.body) primaryAction.focus({ preventScroll: true });
   }
@@ -588,6 +609,8 @@ function render() {
   renderTable();
   renderTimeline();
   renderPanel();
+  positionAward();
+  table.dataset.paid = String(phase === 'showdown' || phase === 'fold');
   updateSpeechIntro();
 }
 
@@ -618,6 +641,7 @@ speechReplay.addEventListener('click', () => {
 
 primaryAction.addEventListener('click', async () => {
   if (dealing) return;
+  opening?.abort();
   switch (phase) {
     case 'decision':
       return advanceStreet('turn', 1);
@@ -626,6 +650,7 @@ primaryAction.addEventListener('click', async () => {
     case 'river':
       playSound('cards');
       phase = 'showdown';
+      playSound('chips', .46, -.48);
       break;
     case 'showdown':
     case 'fold':
@@ -646,6 +671,7 @@ primaryAction.addEventListener('click', async () => {
 });
 
 secondaryAction.addEventListener('click', () => {
+  opening?.abort();
   if (phase !== 'decision') {
     restart();
     return;
@@ -653,6 +679,7 @@ secondaryAction.addEventListener('click', () => {
   phase = 'fold';
   folded = true;
   playSound('cards');
+  playSound('chips', .38, -.48);
   render();
   primaryAction.focus({ preventScroll: true });
 });
@@ -666,4 +693,33 @@ for (const button of streetButtons) {
   });
 }
 
+async function dealOpeningFlop() {
+  const image = byId('casino-backdrop');
+  if (document.hidden || !image.naturalWidth || reducedMotion.matches || phase !== 'decision' ||
+      dealing || experience.getBoundingClientRect().top < -1 || performance.now() > 2200) return;
+  const controller = new AbortController();
+  const cards = [...byId('board-cards').children].slice(0, 3);
+  opening = controller;
+  for (const card of cards) card.classList.add('awaiting-deal');
+  controller.signal.addEventListener('abort', () => {
+    for (const card of cards) card.classList.remove('awaiting-deal');
+  }, { once: true });
+  try {
+    for (const [index, card] of cards.entries()) {
+      if (controller.signal.aborted) break;
+      const flight = await dealFromDealer(index, .76, controller.signal);
+      card.classList.remove('awaiting-deal');
+      flight.remove();
+    }
+  } finally {
+    for (const card of cards) card.classList.remove('awaiting-deal');
+    opening = undefined;
+  }
+}
+
 render();
+const backdrop = byId('casino-backdrop');
+const startOpening = () => requestAnimationFrame(dealOpeningFlop);
+if (backdrop.complete) startOpening();
+else backdrop.addEventListener('load', startOpening, { once: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) opening?.abort(); });
