@@ -9,6 +9,8 @@
 		-Server
 	}
 
+	redir /app /app/ 308
+	rewrite /app/ /app/index.html
 	try_files {path} /index.html
 	file_server
 }
