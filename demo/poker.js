@@ -1,17 +1,20 @@
 import { hand } from './hand-data.js';
+import { createDepthRenderer } from './camera-depth.js';
 
 const byId = (id) => document.getElementById(id);
 const cardTemplate = byId('card-template');
 const table = byId('table-scene');
 const experience = byId('experience');
-const cameraFrame = byId('casino-frame');
 const gameUI = byId('game-ui');
+const drawDepth = createDepthRenderer(byId('casino-depth'), byId('casino-backdrop'));
 const dealerMouth = byId('dealer-mouth');
 const dealerHand = byId('dealer-hand');
-const dealerCard = byId('dealer-card');
+const dealerOrigin = byId('dealer-origin');
 const speech = byId('salon-details');
 const speechLines = [...speech.querySelectorAll('.speech-line')];
+const welcome = speechLines[0].textContent;
 const speechNext = byId('speech-next');
+const speechReplay = byId('speech-replay');
 const speechApp = byId('speech-app');
 const speechStops = [.43, .64, .83];
 const potValue = byId('pot-value');
@@ -21,7 +24,7 @@ const resetAction = byId('reset-hand');
 const streetButtons = [...document.querySelectorAll('.street-step')];
 const streetNames = ['Flop', 'Turn', 'River'];
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const soundToggle = byId('sound-toggle');
+const soundToggles = [byId('sound-toggle'), byId('speech-sound')];
 const fullscreenToggle = byId('fullscreen-toggle');
 const salon = byId('salon');
 const about = byId('application');
@@ -30,6 +33,8 @@ const AudioContext = window.AudioContext || window.webkitAudioContext;
 let audio;
 let noiseBuffer;
 let soundEnabled = false;
+let effectsGain;
+let loungeGain;
 
 const suits = {
   S: { mark: '♠', name: 'pique', red: false },
@@ -56,7 +61,7 @@ let phase = 'decision';
 let street = 0;
 let folded = false;
 let cameraUpdate = 0;
-let dealerFlight;
+let dealing = false;
 let speechIndex;
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
@@ -71,6 +76,21 @@ function sceneOverflow() {
   return Math.max(0, table.clientHeight - viewportHeight);
 }
 
+function handFinished() {
+  return phase === 'fold' || phase === 'showdown' || phase === 'replay';
+}
+
+function updateSpeechIntro() {
+  const finished = handFinished();
+  const intro = finished
+    ? folded
+      ? 'Tu as passé. Tu veux voir ce que la river aurait changé ?'
+      : 'Ta couleur était devant à la turn. Le dernier deux a donné un full à Camille.'
+    : welcome;
+  if (speechLines[0].textContent !== intro) speechLines[0].textContent = intro;
+  speechReplay.hidden = speechIndex !== 0 || !finished;
+}
+
 function showSpeech(index) {
   if (speechIndex === index) return;
   const continueFocused = document.activeElement === speechNext;
@@ -81,6 +101,7 @@ function showSpeech(index) {
   }
   const last = index === speechLines.length - 1;
   speechNext.hidden = index === null || last;
+  updateSpeechIntro();
   speechApp.hidden = index !== null && !last;
   if (last && continueFocused) speechApp.focus({ preventScroll: true });
 
@@ -125,9 +146,11 @@ function updateCamera() {
   table.style.setProperty('--camera-width', `${worldWidth}px`);
   experience.style.setProperty('--pin-top', `${-overflow}px`);
   table.style.setProperty('--camera-zoom', String(closeZoom + (1 - closeZoom) * pullback));
+  drawDepth(Math.sin(Math.PI * pullback));
   table.style.setProperty('--game-opacity', String(1 - fade));
   table.style.setProperty('--game-scale', String(1 - .16 * fade));
   gameUI.inert = fade > .8;
+  if (loungeGain) loungeGain.gain.setTargetAtTime(soundEnabled ? .045 + pullback * .025 : 0, audio.currentTime, .14);
   showSpeech(reducedMotion.matches ? null : speechStops.filter((stop) => progress >= stop).length - 1);
 }
 
@@ -158,84 +181,165 @@ byId('salon-link').addEventListener('click', (event) => {
 
 speechNext.addEventListener('click', () => goToSpeech(speechIndex + 1));
 
-function dealFromDealer(boardIndex) {
-  if (reducedMotion.matches) return;
+async function dealFromDealer(boardIndex) {
+  const game = gameUI.getBoundingClientRect();
+  const origin = dealerOrigin.getBoundingClientRect();
+  const target = byId('board-cards').children[boardIndex].getBoundingClientRect();
+  const scale = game.width / gameUI.offsetWidth;
+  const width = target.width / scale;
+  const height = target.height / scale;
+  const x = (origin.x - target.left - target.width / 2) / scale;
+  const y = (origin.y - target.top - target.height / 2) / scale;
+  const flight = document.createElement('span');
+  flight.className = 'dealer-flight';
+  flight.setAttribute('aria-hidden', 'true');
+  Object.assign(flight.style, {
+    left: `${(target.left - game.left) / scale}px`,
+    top: `${(target.top - game.top) / scale}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  });
+  const inner = document.createElement('span');
+  inner.className = 'dealer-flight-inner';
+  const back = makeCard('back');
+  const face = makeCard(hand.board[boardIndex]);
+  back.classList.remove('is-new');
+  face.classList.remove('is-new');
+  face.classList.add('dealer-flight-face');
+  inner.append(back, face);
+  flight.append(inner);
+  gameUI.append(flight);
 
   dealerHand.getAnimations().forEach((animation) => animation.cancel());
   dealerHand.animate([
     { opacity: 0, transform: 'translateY(0)' },
-    { opacity: 1, transform: 'translate(1%, 2.4%) rotate(-1deg)', offset: .3 },
+    { opacity: 1, transform: 'translate(3%, 4%) rotate(-2deg)', offset: .27 },
     { opacity: 0, transform: 'translateY(0)' },
   ], { duration: 510, easing: 'ease-in-out' });
 
-  dealerFlight?.cancel();
-  dealerCard.hidden = false;
-  const from = dealerCard.getBoundingClientRect();
-  const target = byId('board-cards').children[boardIndex].getBoundingClientRect();
-  const zoom = cameraFrame.getBoundingClientRect().width / cameraFrame.offsetWidth;
-  const x = (target.left + target.width / 2 - from.left - from.width / 2) / zoom;
-  const y = (target.top + target.height / 2 - from.top - from.height / 2) / zoom;
-  const flight = dealerCard.animate([
-    { opacity: 0, transform: 'rotate(-20deg) scale(.8)' },
-    { opacity: 1, offset: .17 },
-    { opacity: 0, transform: `translate(${x}px, ${y}px) rotate(12deg) scale(.85)` },
-  ], { duration: 420, easing: 'cubic-bezier(.15, .55, .4, 1)', fill: 'both' });
-  dealerFlight = flight;
-  flight.finished.then(() => {
-    if (dealerFlight === flight) dealerCard.hidden = true;
-  }, () => {});
+  playSound('slide', .065);
+  const slide = flight.animate([
+    { transform: `translate(${x}px, ${y}px) rotate(-23deg) scale(.37)`, opacity: 0, offset: 0 },
+    { opacity: 1, offset: .16 },
+    { transform: `translate(${x * .19}px, ${y * .19 - 8}px) rotate(6deg) scale(.94)`, offset: .76 },
+    { transform: 'translate(0, 0) rotate(0) scale(1)', opacity: 1 },
+  ], { delay: 65, duration: 390, easing: 'cubic-bezier(.22, .58, .36, 1)', fill: 'both' });
+  await slide.finished.catch(() => {});
+  playSound('flip', .12);
+  const flip = inner.animate([
+    { transform: 'rotateY(0)' },
+    { transform: 'translateY(-5px) rotateY(90deg)', offset: .5 },
+    { transform: 'rotateY(180deg)' },
+  ], { duration: 285, easing: 'ease-in-out', fill: 'forwards' });
+  await flip.finished.catch(() => {});
+  return flight;
 }
 
 byId('about-toggle').addEventListener('click', () => about.showModal());
 if (location.hash === '#application') about.showModal();
 
-function playSound(kind) {
-  if (!soundEnabled || audio?.state !== 'running') return;
+const soundProfiles = {
+  cards: { taps: [0], frequency: 1100, duration: .115, gain: .10 },
+  chips: { taps: [0, .032, .077], frequency: 1950, duration: .09, gain: .105, ring: 750 },
+  slide: { taps: [0], frequency: 730, duration: .29, gain: .085, endFrequency: 260 },
+  flip: { taps: [0], frequency: 1680, duration: .12, gain: .125, ring: 215 },
+};
 
-  const start = audio.currentTime;
-  const chip = kind === 'chips';
-  const taps = chip ? [0, .035, .074] : [0];
+function playSound(kind, delay = 0) {
+  if (!soundEnabled || audio?.state !== 'running') return;
+  const { taps, frequency, duration, gain, ring, endFrequency } = soundProfiles[kind];
+
   for (const [index, time] of taps.entries()) {
     const source = audio.createBufferSource();
     const filter = audio.createBiquadFilter();
     const envelope = audio.createGain();
-    const at = start + time;
+    const at = audio.currentTime + time + delay;
     source.buffer = noiseBuffer;
     filter.type = 'bandpass';
-    filter.frequency.value = chip ? 2050 - index * 190 : 890;
-    filter.Q.value = chip ? 3.5 : .85;
+    filter.frequency.setValueAtTime(frequency - index * 190, at);
+    filter.Q.value = ring ? 2.4 : .8;
+    if (endFrequency) filter.frequency.exponentialRampToValueAtTime(endFrequency, at + duration);
     envelope.gain.setValueAtTime(.001, at);
-    envelope.gain.exponentialRampToValueAtTime(chip ? .085 : .11, at + .012);
-    envelope.gain.exponentialRampToValueAtTime(.001, at + (chip ? .082 : .14));
-    source.connect(filter).connect(envelope).connect(audio.destination);
+    envelope.gain.exponentialRampToValueAtTime(gain, at + (kind === 'slide' ? .035 : .008));
+    envelope.gain.exponentialRampToValueAtTime(.001, at + duration);
+    source.connect(filter).connect(envelope).connect(effectsGain);
     source.start(at);
+    source.stop(at + duration);
+
+    if (ring) {
+      const tone = audio.createOscillator();
+      const tail = audio.createGain();
+      tone.type = 'triangle';
+      tone.frequency.value = ring - index * 65;
+      tail.gain.setValueAtTime(.025, at);
+      tail.gain.exponentialRampToValueAtTime(.001, at + .07);
+      tone.connect(tail).connect(effectsGain);
+      tone.start(at);
+      tone.stop(at + .07);
+    }
   }
 }
 
-if (AudioContext) {
-  soundToggle.hidden = false;
-  soundToggle.addEventListener('click', async () => {
-    if (soundEnabled) {
-      soundEnabled = false;
-      soundToggle.setAttribute('aria-pressed', 'false');
-      return;
-    }
+function initializeAudio() {
+  audio = new AudioContext();
+  effectsGain = audio.createGain();
+  effectsGain.gain.value = 0;
+  effectsGain.connect(audio.destination);
+  noiseBuffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * .34), audio.sampleRate);
+  const samples = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    try {
-      if (!audio) {
-        audio = new AudioContext();
-        noiseBuffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * .16), audio.sampleRate);
-        const samples = noiseBuffer.getChannelData(0);
-        for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  const lounge = audio.createBufferSource();
+  lounge.loop = true;
+  lounge.buffer = audio.createBuffer(1, audio.sampleRate * 5, audio.sampleRate);
+  const room = lounge.buffer.getChannelData(0);
+  for (let i = 0; i < room.length; i++) {
+    const position = i / room.length * Math.PI * 2;
+    const movement = .65 + Math.sin(position * 2) * .19 + Math.sin(position * 7) * .1;
+    room[i] = (Math.random() * 2 - 1) * movement;
+  }
+  const ceiling = audio.createBiquadFilter();
+  ceiling.type = 'lowpass';
+  ceiling.frequency.value = 630;
+  const floor = audio.createBiquadFilter();
+  floor.type = 'highpass';
+  floor.frequency.value = 120;
+  loungeGain = audio.createGain();
+  loungeGain.gain.value = 0;
+  lounge.connect(ceiling).connect(floor).connect(loungeGain).connect(audio.destination);
+  lounge.start();
+}
+
+function syncSoundButtons() {
+  for (const button of soundToggles) {
+    button.setAttribute('aria-pressed', String(soundEnabled));
+    button.title = soundEnabled ? 'Couper le son' : 'Activer le son';
+  }
+  if (effectsGain) effectsGain.gain.setTargetAtTime(soundEnabled ? 1 : 0, audio.currentTime, .02);
+  scheduleCamera();
+}
+
+if (AudioContext) {
+  for (const button of soundToggles) {
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      soundEnabled = !soundEnabled;
+      syncSoundButtons();
+      if (!soundEnabled) return;
+
+      try {
+        if (!audio) initializeAudio();
+        await audio.resume();
+        if (soundEnabled) {
+          syncSoundButtons();
+          playSound('cards');
+        }
+      } catch {
+        soundEnabled = false;
+        syncSoundButtons();
       }
-      await audio.resume();
-      soundEnabled = audio.state === 'running';
-      soundToggle.setAttribute('aria-pressed', String(soundEnabled));
-      playSound('cards');
-    } catch {
-      soundToggle.setAttribute('aria-pressed', 'false');
-    }
-  });
+    });
+  }
 }
 
 if (document.fullscreenEnabled && salon.requestFullscreen) {
@@ -331,25 +435,26 @@ function renderTable() {
   const pot = phase === 'decision' || phase === 'fold' || (phase === 'replay' && street === 0)
     ? potOnDecision
     : potAfterCall;
-  if (potValue.textContent !== String(pot)) {
-    potValue.textContent = pot;
-    const potBadge = potValue.parentElement;
-    if (!reducedMotion.matches) {
-      potBadge.getAnimations().forEach((animation) => animation.cancel());
-      potBadge.animate(
-        [{ transform: 'translateY(-4px) scale(1.09)', offset: 0.36 }],
-        { duration: 460, easing: 'ease' },
-      );
-    }
-  }
+  renderPot(pot);
+}
+
+function renderPot(pot) {
+  if (potValue.textContent === String(pot)) return;
+  potValue.textContent = pot;
+  if (reducedMotion.matches) return;
+  const badge = potValue.parentElement;
+  badge.getAnimations().forEach((animation) => animation.cancel());
+  badge.animate(
+    [{ transform: 'translateY(-3px) scale(1.09)', offset: 0.36 }],
+    { duration: 330, easing: 'ease' },
+  );
 }
 
 function sendChipsToPot() {
-  if (reducedMotion.matches) return;
   const scene = table.getBoundingClientRect();
   const from = byId('player-cards').getBoundingClientRect();
   const to = potValue.parentElement.getBoundingClientRect();
-  for (const shift of [-12, 0, 12]) {
+  return Promise.all([-12, 0, 12].map((shift) => {
     const chip = document.createElement('span');
     chip.className = 'flying-chip';
     chip.setAttribute('aria-hidden', 'true');
@@ -359,11 +464,48 @@ function sendChipsToPot() {
     const travelX = to.left + to.width / 2 - from.left - from.width / 2 - shift;
     const travelY = to.top + to.height / 2 - from.top - 10;
     const flight = chip.animate([
-      { opacity: 0, transform: 'scale(.65)' },
-      { opacity: 1, transform: `translate(${shift * 1.7}px, ${travelY * .48}px) rotate(-35deg)`, offset: .52 },
-      { opacity: 0, transform: `translate(${travelX}px, ${travelY}px) rotate(-80deg) scale(.8)` },
-    ], { duration: 550, delay: (shift + 12) * 4, easing: 'ease-out', fill: 'both' });
-    flight.finished.then(() => chip.remove(), () => chip.remove());
+      { opacity: 0, transform: 'scale(.8)' },
+      { opacity: 1, offset: .12 },
+      { transform: `translate(${shift * 1.2}px, ${travelY * .48}px) rotate(-35deg)`, offset: .46 },
+      { opacity: 1, offset: .83 },
+      { opacity: 0, transform: `translate(${travelX}px, ${travelY}px) rotate(-75deg) scale(.7)` },
+    ], { duration: 318, delay: (shift + 12) * 2, easing: 'cubic-bezier(.15, .55, .4, 1)', fill: 'both' });
+    return flight.finished.catch(() => {}).then(() => chip.remove());
+  }));
+}
+
+async function advanceStreet(nextPhase, nextStreet) {
+  const calling = phase === 'decision';
+  const animated = !reducedMotion.matches;
+  const status = byId('deal-status');
+  const hadFocus = document.activeElement === primaryAction;
+  let flight;
+
+  dealing = true;
+  primaryAction.disabled = secondaryAction.disabled = resetAction.disabled = true;
+  status.textContent = nextStreet === 1 ? 'Distribution de la turn.' : 'Distribution de la river.';
+
+  try {
+    if (calling) {
+      if (animated) await sendChipsToPot();
+      playSound('chips');
+      renderPot(potAfterCall);
+    }
+
+    if (animated) flight = await dealFromDealer(nextStreet + 2);
+    else playSound('flip');
+  } finally {
+    phase = nextPhase;
+    street = nextStreet;
+    dealing = false;
+    resetAction.disabled = false;
+    render();
+    if (flight) {
+      byId('board-cards').children[nextStreet + 2].classList.remove('is-new');
+      flight.remove();
+    }
+    status.textContent = `${streetNames[street]}. ${hand.streets[street].playerMadeHand}.`;
+    if (hadFocus && document.activeElement === document.body) primaryAction.focus({ preventScroll: true });
   }
 }
 
@@ -446,34 +588,41 @@ function render() {
   renderTable();
   renderTimeline();
   renderPanel();
+  updateSpeechIntro();
+}
+
+function returnToTable() {
+  scrollContainer().scrollBy({ top: experience.getBoundingClientRect().top, behavior: 'instant' });
+  scheduleCamera();
 }
 
 function restart() {
   phase = 'decision';
   street = 0;
   folded = false;
+  byId('deal-status').textContent = '';
   playSound('cards');
   render();
-  scrollContainer().scrollBy({ top: experience.getBoundingClientRect().top, behavior: 'instant' });
-  scheduleCamera();
+  returnToTable();
   primaryAction.focus({ preventScroll: true });
 }
 
-primaryAction.addEventListener('click', () => {
+speechReplay.addEventListener('click', () => {
+  phase = 'replay';
+  street = 0;
+  render();
+  returnToTable();
+  updateCamera();
+  primaryAction.focus({ preventScroll: true });
+});
+
+primaryAction.addEventListener('click', async () => {
+  if (dealing) return;
   switch (phase) {
     case 'decision':
-      playSound('chips');
-      sendChipsToPot();
-      dealFromDealer(3);
-      phase = 'turn';
-      street = 1;
-      break;
+      return advanceStreet('turn', 1);
     case 'turn':
-      playSound('cards');
-      dealFromDealer(4);
-      phase = 'river';
-      street = 2;
-      break;
+      return advanceStreet('river', 2);
     case 'river':
       playSound('cards');
       phase = 'showdown';

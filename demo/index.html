@@ -20,10 +20,11 @@
         <div class="table-scene" id="table-scene">
           <div class="table-photo" aria-hidden="true">
             <div class="casino-frame" id="casino-frame">
-              <img class="casino-backdrop" src="/demo/table-croupiere.webp" width="1672" height="941" alt="" fetchpriority="high">
+              <img class="casino-backdrop" id="casino-backdrop" src="/demo/table-croupiere.webp" width="1672" height="941" alt="" fetchpriority="high">
+              <canvas class="casino-backdrop casino-depth" id="casino-depth" hidden></canvas>
               <span class="dealer-detail dealer-mouth" id="dealer-mouth"></span>
               <span class="dealer-detail dealer-hand" id="dealer-hand"></span>
-              <span class="dealer-card" id="dealer-card" hidden></span>
+              <span class="dealer-origin" id="dealer-origin"></span>
             </div>
           </div>
           <div class="table-glow" aria-hidden="true"></div>
@@ -56,6 +57,7 @@
                   <strong id="pot-value">72</strong>
                 </div>
                 <div id="board-cards" class="board-cards" role="group" aria-label="Cartes communes"></div>
+              <span class="visually-hidden" id="deal-status" role="status"></span>
               </div>
 
               <div class="seat player-seat">
@@ -116,13 +118,15 @@
             <p class="speech-speaker">La croupière</p>
             <div class="speech-lines" aria-live="polite" aria-atomic="true">
               <p class="speech-line">Bienvenue à ma table. Crée ta partie sur ton téléphone, puis fais scanner ton QR code à tes amis.</p>
-              <p class="speech-line">Je peux distribuer le Texas Hold’em de deux à dix joueurs, ou le Tarot français de trois à cinq. Au poker, tu peux garder tes jetons ou me confier les mises et les pots.</p>
+              <p class="speech-line">Invite tes amis avec ton QR code. Je distribue le Texas Hold’em de deux à dix joueurs ou le Tarot français de trois à cinq.</p>
               <p class="speech-line">Connectez-vous au même Wi-Fi ou au même point d’accès. Chacun voit sa main sur son téléphone, même sans Internet. Prêt à distribuer&nbsp;?</p>
             </div>
             <div class="speech-actions">
               <button type="button" class="app-link" id="speech-next" hidden>Continuer</button>
+              <button type="button" class="app-link" id="speech-replay" hidden>Voir le replay</button>
               <a class="action action-primary" id="speech-app" href="/app/">Ouvrir l’app</a>
               <a class="salon-link" href="#experience">Revenir à la main</a>
+              <button type="button" class="icon-button sound-button speech-sound" id="speech-sound" aria-label="Son" title="Son" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
             </div>
           </div>
         </section>

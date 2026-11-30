@@ -46,6 +46,16 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
 
 .skip-link { position: fixed; top: 10px; left: 10px; z-index: 20; padding: 10px; color: #14110c; background: var(--gold); transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .salon:fullscreen { overflow: auto; }
 .experience.is-cinematic { overflow-anchor: none; }
 .experience.is-cinematic::after { content: ""; display: block; height: 270svh; }
@@ -57,6 +67,7 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   background: #10251a;
 }
 .game-ui {
+  position: relative;
   min-height: 100svh;
   min-height: 100dvh;
   display: grid;
@@ -148,6 +159,10 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   object-fit: cover;
   filter: saturate(.95) brightness(.86);
 }
+.casino-depth {
+  position: absolute;
+  inset: 0;
+}
 .dealer-detail {
   position: absolute;
   opacity: 0;
@@ -172,17 +187,32 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   background-size: 1149.43% 869.57%;
   background-position: 44.36% 63.28%;
 }
-.dealer-card {
+.dealer-origin {
   position: absolute;
   left: 44.6%;
-  top: 66%;
-  width: 1.65%;
-  aspect-ratio: .705;
-  border: 1px solid #fcdfab;
-  border-radius: 3px;
-  background: repeating-linear-gradient(45deg, #f8c49b44 0 1px, transparent 1px 5px), #72382f;
-  box-shadow: 0 3px 4px #0008;
+  top: 65.7%;
+  width: 0;
+  height: 0;
 }
+.dealer-flight {
+  position: absolute;
+  z-index: 8;
+  pointer-events: none;
+  perspective: 700px;
+}
+.dealer-flight-inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.dealer-flight .playing-card {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+}
+.dealer-flight-face { transform: rotateY(180deg); }
 .table-glow {
   z-index: -1;
   background: radial-gradient(ellipse at var(--light-x, 50%) var(--light-y, 45%), #ffdba02b, transparent 47%),
@@ -588,6 +618,7 @@ noscript { text-align: center; color: var(--gold); }
 .speech-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 13px; margin-top: 12px; }
 .speech-actions .action, .speech-actions button { min-height: 42px; }
 .speech-actions button { cursor: pointer; }
+.speech-actions .speech-sound { margin-left: auto; }
 .speech-actions .salon-link { font-size: .8125rem; }
 @media (orientation: portrait) {
   .casino-frame { transform: translateX(-50%) scale(var(--camera-zoom, 1.61)); }
