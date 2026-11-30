@@ -13,6 +13,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const soundToggle = byId('sound-toggle');
 const fullscreenToggle = byId('fullscreen-toggle');
 const salon = byId('salon');
+const about = byId('application');
 const AudioContext = window.AudioContext || window.webkitAudioContext;
 
 let audio;
@@ -43,6 +44,9 @@ const replayNotes = [
 let phase = 'decision';
 let street = 0;
 let folded = false;
+
+byId('about-toggle').addEventListener('click', () => about.showModal());
+if (location.hash === '#application') about.showModal();
 
 function playSound(kind) {
   if (!soundEnabled || audio?.state !== 'running') return;
@@ -303,7 +307,7 @@ function renderPanel() {
   secondaryAction.hidden = !secondary;
   secondaryAction.textContent = secondary ?? '';
   resetAction.hidden = phase === 'decision';
-  byId('panel-suit').hidden = !resetAction.hidden;
+  byId('timeline').hidden = phase !== 'replay';
   byId('equity').hidden = phase !== 'replay';
   byId('panel-metric').hidden = phase !== 'decision';
   if (phase === 'replay') renderEquity();
