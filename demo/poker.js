@@ -6,8 +6,14 @@ const table = byId('table-scene');
 const experience = byId('experience');
 const cameraFrame = byId('casino-frame');
 const gameUI = byId('game-ui');
-const dealer = byId('dealer-character');
+const dealerMouth = byId('dealer-mouth');
+const dealerHand = byId('dealer-hand');
 const dealerCard = byId('dealer-card');
+const speech = byId('salon-details');
+const speechLines = [...speech.querySelectorAll('.speech-line')];
+const speechNext = byId('speech-next');
+const speechApp = byId('speech-app');
+const speechStops = [.43, .64, .83];
 const potValue = byId('pot-value');
 const primaryAction = byId('primary-action');
 const secondaryAction = byId('secondary-action');
@@ -51,7 +57,7 @@ let street = 0;
 let folded = false;
 let cameraUpdate = 0;
 let dealerFlight;
-let dealerGreeted = false;
+let speechIndex;
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
 const ease = (value) => value * value * (3 - 2 * value);
@@ -65,6 +71,42 @@ function sceneOverflow() {
   return Math.max(0, table.clientHeight - viewportHeight);
 }
 
+function showSpeech(index) {
+  if (speechIndex === index) return;
+  const continueFocused = document.activeElement === speechNext;
+  speechIndex = index;
+  speech.hidden = index === -1;
+  for (const [position, line] of speechLines.entries()) {
+    line.hidden = index !== null && position !== index;
+  }
+  const last = index === speechLines.length - 1;
+  speechNext.hidden = index === null || last;
+  speechApp.hidden = index !== null && !last;
+  if (last && continueFocused) speechApp.focus({ preventScroll: true });
+
+  if (index === null || index < 0) return;
+  const bubble = speech.firstElementChild;
+  bubble.getAnimations().forEach((animation) => animation.cancel());
+  bubble.animate([
+    { opacity: .25, transform: 'translateY(8px)' },
+    { opacity: 1, transform: 'translateY(0)' },
+  ], { duration: 330, easing: 'ease-out' });
+  dealerMouth.getAnimations().forEach((animation) => animation.cancel());
+  dealerMouth.animate([
+    { opacity: 0, transform: 'scaleY(1)' },
+    { opacity: 1, transform: 'scaleY(1.17)', offset: .36 },
+    { opacity: 0, transform: 'scaleY(1)' },
+  ], { duration: 290, iterations: 3, easing: 'ease-in-out' });
+}
+
+function goToSpeech(index, behavior = 'smooth') {
+  const distance = experience.offsetHeight - table.offsetHeight;
+  scrollContainer().scrollBy({
+    top: experience.getBoundingClientRect().top + sceneOverflow() + distance * (speechStops[index] + .02),
+    behavior,
+  });
+}
+
 function updateCamera() {
   cameraUpdate = 0;
   const sceneWidth = table.clientWidth;
@@ -72,29 +114,21 @@ function updateCamera() {
   const worldWidth = Math.max(sceneWidth, sceneHeight * 1672 / 941);
   const worldHeight = worldWidth * 941 / 1672;
   const portrait = sceneWidth < sceneHeight;
-  const closeZoom = Math.max(1, sceneHeight / worldHeight / (portrait ? .52 : .48));
+  const closeZoom = Math.max(1, sceneHeight / worldHeight / (portrait ? .62 : .48));
   const distance = Math.max(1, experience.offsetHeight - sceneHeight);
   const overflow = sceneOverflow();
   const scrolled = -experience.getBoundingClientRect().top - overflow;
   const progress = reducedMotion.matches ? 0 : clamp(scrolled / distance);
-  const pullback = ease(clamp(progress / .9));
-  const fade = ease(clamp((progress - .025) / .37));
+  const pullback = ease(clamp(progress / .42));
+  const fade = ease(clamp((progress - .012) / .19));
 
   table.style.setProperty('--camera-width', `${worldWidth}px`);
-  table.style.setProperty('--pin-top', `${-overflow}px`);
+  experience.style.setProperty('--pin-top', `${-overflow}px`);
   table.style.setProperty('--camera-zoom', String(closeZoom + (1 - closeZoom) * pullback));
   table.style.setProperty('--game-opacity', String(1 - fade));
   table.style.setProperty('--game-scale', String(1 - .16 * fade));
   gameUI.inert = fade > .8;
-  if (progress === 0) dealerGreeted = false;
-  if (progress > .82 && !dealerGreeted) {
-    dealerGreeted = true;
-    dealer.animate([
-      { transform: 'rotate(0deg)' },
-      { transform: 'translateY(1.7%) rotate(1.4deg)', offset: .44 },
-      { transform: 'rotate(0deg)' },
-    ], { duration: 720, easing: 'ease-in-out' });
-  }
+  showSpeech(reducedMotion.matches ? null : speechStops.filter((stop) => progress >= stop).length - 1);
 }
 
 function scheduleCamera() {
@@ -112,26 +146,27 @@ salon.addEventListener('scroll', scheduleCamera, { passive: true });
 reducedMotion.addEventListener('change', setMotion);
 new ResizeObserver(scheduleCamera).observe(table);
 setMotion();
+if (location.hash === '#salon-details' && !reducedMotion.matches) {
+  requestAnimationFrame(() => goToSpeech(0, 'instant'));
+}
 
 byId('salon-link').addEventListener('click', (event) => {
   if (reducedMotion.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  const distance = experience.offsetHeight - table.offsetHeight;
-  scrollContainer().scrollBy({
-    top: experience.getBoundingClientRect().top + sceneOverflow() + distance * .94,
-    behavior: 'smooth',
-  });
+  goToSpeech(0);
 });
+
+speechNext.addEventListener('click', () => goToSpeech(speechIndex + 1));
 
 function dealFromDealer(boardIndex) {
   if (reducedMotion.matches) return;
 
-  dealer.getAnimations().forEach((animation) => animation.cancel());
-  dealer.animate([
-    { transform: 'rotate(0deg)' },
-    { transform: 'translate(-1%, 1.6%) rotate(-1.5deg)', offset: .33 },
-    { transform: 'rotate(0deg)' },
-  ], { duration: 570, easing: 'ease-in-out' });
+  dealerHand.getAnimations().forEach((animation) => animation.cancel());
+  dealerHand.animate([
+    { opacity: 0, transform: 'translateY(0)' },
+    { opacity: 1, transform: 'translate(1%, 2.4%) rotate(-1deg)', offset: .3 },
+    { opacity: 0, transform: 'translateY(0)' },
+  ], { duration: 510, easing: 'ease-in-out' });
 
   dealerFlight?.cancel();
   dealerCard.hidden = false;

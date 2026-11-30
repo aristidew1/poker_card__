@@ -21,7 +21,7 @@ for file in index.html flutter_bootstrap.js main.dart.js manifest.json favicon.s
   fi
 done
 
-for file in index.html poker.css poker.js hand-data.js casino-salon.webp croupiere.webp salon.webp; do
+for file in index.html poker.css poker.js hand-data.js table-croupiere.webp salon.webp; do
   if [[ ! -s "$demo_dir/$file" ]]; then
     printf 'Missing demo file: %s\n' "$file" >&2
     exit 1

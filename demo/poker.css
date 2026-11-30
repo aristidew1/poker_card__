@@ -47,13 +47,15 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
 .skip-link { position: fixed; top: 10px; left: 10px; z-index: 20; padding: 10px; color: #14110c; background: var(--gold); transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
 .salon:fullscreen { overflow: auto; }
-.experience.is-cinematic::after { content: ""; display: block; height: 125svh; }
+.experience.is-cinematic { overflow-anchor: none; }
+.experience.is-cinematic::after { content: ""; display: block; height: 270svh; }
+.casino-stage { position: relative; }
+.experience.is-cinematic .casino-stage { position: sticky; top: var(--pin-top, 0px); }
 .table-scene {
   position: relative;
   isolation: isolate;
   background: #10251a;
 }
-.experience.is-cinematic .table-scene { position: sticky; top: var(--pin-top, 0px); }
 .game-ui {
   min-height: 100svh;
   min-height: 100dvh;
@@ -146,29 +148,34 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   object-fit: cover;
   filter: saturate(.95) brightness(.86);
 }
-.dealer-character {
+.dealer-detail {
   position: absolute;
-  bottom: 31.7%;
-  left: 50%;
-  width: 13.7%;
-  translate: -50% 0;
-  transform-origin: 50% 95%;
-  filter: drop-shadow(0 5px 5px #0f0808aa);
+  opacity: 0;
+  background-image: url("table-croupiere.webp");
+  background-repeat: no-repeat;
+  filter: saturate(.95) brightness(.86);
+  mask-image: radial-gradient(ellipse farthest-side, #000 50%, transparent 100%);
 }
-.dealer-character img { display: block; width: 100%; height: auto; }
-.dealer-shadow {
-  position: absolute;
-  bottom: 31%;
-  left: 42%;
-  width: 16%;
-  height: 3%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse, #080603bf, transparent 70%);
+.dealer-mouth {
+  top: 30.4%;
+  left: 48.2%;
+  width: 3.6%;
+  height: 3.3%;
+  background-size: 2777.78% 3030.3%;
+  background-position: 50% 31.44%;
+}
+.dealer-hand {
+  top: 56%;
+  left: 40.5%;
+  width: 8.7%;
+  height: 11.5%;
+  background-size: 1149.43% 869.57%;
+  background-position: 44.36% 63.28%;
 }
 .dealer-card {
   position: absolute;
-  left: 47%;
-  top: 67%;
+  left: 44.6%;
+  top: 66%;
   width: 1.65%;
   aspect-ratio: .705;
   border: 1px solid #fcdfab;
@@ -533,27 +540,78 @@ noscript { text-align: center; color: var(--gold); }
   text-underline-offset: .28em;
 }
 .salon-link:hover { color: var(--paper); }
-.salon-details {
-  position: relative;
-  background: radial-gradient(ellipse at 50% 0, #26352a, transparent 75%), #101711;
-  border-top: 1px solid var(--line);
+.dealer-dialogue {
+  display: grid;
+  min-height: 100svh;
+  align-content: end;
+  justify-items: center;
+  padding: 46svh 18px 24px;
+  background: #101711 url("table-croupiere.webp") center center / cover no-repeat;
 }
-.salon-still { position: relative; margin: 0; aspect-ratio: 1672 / 941; overflow: clip; }
-.experience.is-cinematic + .salon-details .salon-still { display: none; }
-.salon-details-copy { width: min(660px, calc(100% - 44px)); margin-inline: auto; padding-block: clamp(38px, 8vw, 94px); }
-.salon-details h2 { font-size: clamp(3rem, 8vw, 6rem); line-height: .96; color: var(--gold); margin-bottom: 16px; }
-.salon-details-copy > p { max-width: 54ch; color: var(--muted); }
-.salon-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; }
+.experience.is-cinematic .dealer-dialogue {
+  position: absolute;
+  z-index: 4;
+  left: calc(50% + clamp(90px, 10.8vw, 195px));
+  bottom: clamp(20px, 11svh, 115px);
+  width: min(385px, 36vw);
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+.speech-bubble {
+  position: relative;
+  width: min(100%, 495px);
+  padding: clamp(15px, 2.1vw, 24px);
+  border: 1px solid #e5bc7b9c;
+  border-radius: 15px;
+  color: #fff1d9;
+  background: linear-gradient(155deg, #242014f5, #171813fa);
+  box-shadow: 0 16px 54px #050703ce, inset 0 1px #fff3cc18;
+}
+.speech-bubble::before {
+  content: "";
+  position: absolute;
+  top: 23px;
+  left: -7px;
+  width: 13px;
+  height: 13px;
+  rotate: -45deg;
+  border-top: 1px solid #e5bc7b9c;
+  border-left: 1px solid #e5bc7b9c;
+  background: #242014;
+}
+.speech-speaker { color: var(--gold); font-size: .8125rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.speech-lines { margin-top: 7px; }
+.speech-line { font: clamp(1.3rem, 2.35vw, 2rem)/1.16 var(--serif); }
+.speech-line + .speech-line { margin-top: 12px; }
+.speech-line[hidden] + .speech-line { margin-top: 0; }
+.speech-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 13px; margin-top: 12px; }
+.speech-actions .action, .speech-actions button { min-height: 42px; }
+.speech-actions button { cursor: pointer; }
+.speech-actions .salon-link { font-size: .8125rem; }
 @media (orientation: portrait) {
-  .casino-frame { transform: translateX(-50%) scale(var(--camera-zoom, 1.92)); }
+  .casino-frame { transform: translateX(-50%) scale(var(--camera-zoom, 1.61)); }
   .table-content { padding-top: clamp(110px, 20svh, 180px); }
+}
+@media (max-width: 860px) {
+  .experience.is-cinematic .dealer-dialogue {
+    left: 50%;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: min(470px, calc(100% - 24px));
+    translate: -50% 0;
+  }
+  .speech-bubble::before {
+    top: -7px;
+    left: calc(50% - 6px);
+    rotate: 45deg;
+  }
 }
 @media (max-width: 700px) {
   .table-header, .table-footer { padding-inline: 10px; }
   .header-actions { gap: 5px; }
   .app-link { padding-inline: 8px; }
-  .table-content { padding-block: clamp(108px, 25svh, 215px) 10px; gap: 8px; }
-  .table-chips-gold { left: 12%; bottom: 31%; scale: .8; }
+  .table-content { padding-block: clamp(114px, 33svh, 280px) 10px; gap: 8px; }
+  .table-chips-gold { left: 5.5%; bottom: 31%; scale: .8; }
   .table-chips-red { right: 10%; top: 45%; scale: .8; }
   .experience[data-mode="replay"] .decision-panel {
     grid-template-columns: 1fr;
@@ -577,6 +635,7 @@ noscript { text-align: center; color: var(--gold); }
   .app-link { padding-inline: 6px; }
   .sound-button, .fullscreen-button, .reset-button { width: 36px; }
   .seat-tag { font-size: .8125rem; }
+  .table-content { padding-top: 29svh; }
 }
 @media (max-height: 740px) and (max-width: 700px) {
   .experience[data-mode="replay"] .table-content { padding-top: 85px; }
