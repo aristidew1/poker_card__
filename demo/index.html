@@ -25,9 +25,8 @@
         <div class="table-crest" aria-hidden="true">♠</div>
         <header class="table-header">
           <h1 id="titre" class="brand"><span class="brand-mark" aria-hidden="true">♠</span> Local Poker</h1>
-          <p class="table-format">Texas Hold’em <span aria-hidden="true">·</span> Face à face</p>
           <div class="header-actions">
-            <button type="button" class="sound-button" id="sound-toggle" aria-label="Son" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="sound-label">Son</span></button>
+            <button type="button" class="icon-button sound-button" id="sound-toggle" aria-label="Son" title="Son" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
             <button type="button" class="icon-button fullscreen-button" id="fullscreen-toggle" aria-label="Plein écran" title="Plein écran" hidden><span aria-hidden="true"></span></button>
             <a class="app-link" href="/app/">Ouvrir l’app</a>
           </div>
@@ -75,13 +74,9 @@
         </div>
 
         <aside class="decision-panel" id="decision" tabindex="-1" aria-label="Décision et analyse">
-          <div class="decision-copy">
-            <p class="eyebrow" id="panel-label">Votre décision</p>
-
-            <div class="panel-body" aria-live="polite" aria-atomic="true">
-              <h2 id="panel-title">Vous suivez ?</h2>
-              <p id="panel-description">Vous avez deux piques en main et deux au flop. Camille mise 24 jetons.</p>
-            </div>
+          <div class="decision-copy" aria-live="polite" aria-atomic="true">
+            <p class="eyebrow" id="panel-label" hidden></p>
+            <p id="panel-description" hidden></p>
           </div>
 
           <div class="equity" id="equity" hidden>
@@ -94,11 +89,6 @@
               <div><span class="equity-key opponent-key" aria-hidden="true"></span><span>Camille</span><strong id="opponent-equity">0 %</strong></div>
             </div>
             <div class="equity-bar" aria-hidden="true"><span id="equity-fill"></span></div>
-            <p class="equity-note">Calcul avec les deux mains révélées.</p>
-          </div>
-
-          <div class="panel-metric" id="panel-metric">
-            <span>Pot après avoir suivi <strong>96</strong></span>
           </div>
 
           <div class="decision-controls">
@@ -111,8 +101,7 @@
         </aside>
 
         <footer class="table-footer">
-          <span>Main de démonstration <span aria-hidden="true">·</span> Jetons virtuels</span>
-          <button type="button" id="about-toggle" aria-haspopup="dialog">Jouer entre amis</button>
+          <button type="button" class="icon-button about-button" id="about-toggle" aria-label="Jouer entre amis" title="Jouer entre amis" aria-haspopup="dialog"><span aria-hidden="true">i</span></button>
         </footer>
       </div>
       <dialog id="application" class="app-dialog" aria-labelledby="app-title">
@@ -121,8 +110,7 @@
         </form>
         <img src="/demo/salon.webp" width="1600" height="900" alt="" loading="lazy" decoding="async">
         <div class="app-dialog-copy">
-          <p class="eyebrow">Jouer entre amis</p>
-          <h2 id="app-title">Même table.<br><em>Chacun son écran.</em></h2>
+          <h2 id="app-title">Jouer entre amis</h2>
           <p>Un téléphone fait office de croupier. Les autres rejoignent la table sur le même Wi-Fi en scannant un QR code. Chacun reçoit ses cartes sur son écran.</p>
           <dl class="app-formats">
             <div><dt>Texas Hold’em</dt><dd>2 à 10 joueurs</dd></div>

@@ -184,9 +184,8 @@ function renderTable() {
   byId('opponent-badge').textContent = revealed
     ? hand.streets[street].opponentMadeHand
     : { decision: `Mise ${hand.bet}`, fold: 'Gagne le pot' }[phase] ?? 'Check';
-  byId('player-badge').textContent = revealed
-    ? hand.streets[street].playerMadeHand
-    : { decision: 'À vous', fold: 'Couché' }[phase] ?? 'Check';
+  byId('player-badge').textContent =
+    { decision: 'À vous', fold: 'Couché' }[phase] ?? hand.streets[street].playerMadeHand;
 
   const pot = phase === 'decision' || phase === 'fold' || (phase === 'replay' && street === 0)
     ? potOnDecision
@@ -250,46 +249,23 @@ function panelContent() {
   switch (phase) {
     case 'decision':
       return {
-        label: 'Votre décision',
-        title: 'Vous suivez ?',
-        description: `Vous avez deux piques en main et deux au flop. Camille mise ${hand.bet} jetons.`,
         primary: `Suivre · ${hand.bet}`,
         secondary: 'Se coucher',
       };
     case 'turn':
-      return {
-        label: 'Quatrième carte',
-        title: 'Vous touchez votre couleur.',
-        description: 'Le valet de pique complète votre couleur à l’as. Camille checke, vous aussi.',
-        primary: 'Voir la river',
-      };
+      return { primary: 'Voir la river' };
     case 'river':
-      return {
-        label: 'Cinquième carte',
-        title: 'Le tableau double.',
-        description: 'Le deux de trèfle rejoint le deux de carreau. Vous checkez tous les deux. Il est temps de montrer les cartes.',
-        primary: 'Révéler la main de Camille',
-      };
+      return { primary: 'Révéler les cartes' };
     case 'showdown':
-      return {
-        label: 'Résultat',
-        title: 'Camille a un full.',
-        description: `Dames par les deux. Votre couleur est battue et Camille remporte les ${potAfterCall} jetons.`,
-        primary: 'Analyser la main',
-        secondary: 'Rejouer',
-      };
     case 'fold':
       return {
-        label: 'Résultat',
-        title: 'Vous vous couchez.',
-        description: `Camille remporte les ${potOnDecision} jetons. Vous pouvez rejouer le tirage pour voir ce qui se serait passé en suivant.`,
+        description: `Camille remporte ${phase === 'fold' ? potOnDecision : potAfterCall} jetons.`,
         primary: 'Analyser la main',
         secondary: 'Rejouer',
       };
     case 'replay':
       return {
-        label: folded ? 'Si vous aviez suivi' : 'Replay de la main',
-        title: streetNames[street],
+        label: folded ? 'Si vous aviez suivi' : '',
         description: replayNotes[street],
         primary: ['Voir la turn', 'Voir la river', 'Rejouer la main'][street],
       };
@@ -297,22 +273,25 @@ function panelContent() {
 }
 
 function renderPanel() {
-  const { label, title, description, primary, secondary } = panelContent();
-  byId('panel-label').textContent = label;
-  byId('panel-title').textContent = title;
-  byId('panel-description').textContent = description;
+  const { label = '', description = '', primary, secondary } = panelContent();
+  const labelNode = byId('panel-label');
+  const descriptionNode = byId('panel-description');
+  labelNode.textContent = label;
+  labelNode.hidden = !label;
+  descriptionNode.textContent = description;
+  descriptionNode.hidden = !description;
   byId('primary-label').textContent = primary;
+  primaryAction.title = phase === 'decision' ? `Pot après avoir suivi : ${potAfterCall}` : '';
   primaryAction.disabled = false;
   secondaryAction.disabled = !secondary;
   secondaryAction.hidden = !secondary;
   secondaryAction.textContent = secondary ?? '';
-  resetAction.hidden = phase === 'decision';
+  resetAction.hidden = phase === 'decision' || Boolean(secondary);
   byId('timeline').hidden = phase !== 'replay';
   byId('equity').hidden = phase !== 'replay';
-  byId('panel-metric').hidden = phase !== 'decision';
   if (phase === 'replay') renderEquity();
-  if (!reducedMotion.matches) {
-    const body = byId('panel-title').parentElement;
+  if (description && !reducedMotion.matches) {
+    const body = descriptionNode.parentElement;
     body.getAnimations().forEach((animation) => animation.cancel());
     body.animate(
       [{ opacity: .48, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }],
