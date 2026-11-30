@@ -10,6 +10,14 @@ const resetAction = byId('reset-hand');
 const streetButtons = [...document.querySelectorAll('.street-step')];
 const streetNames = ['Flop', 'Turn', 'River'];
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const soundToggle = byId('sound-toggle');
+const fullscreenToggle = byId('fullscreen-toggle');
+const salon = byId('salon');
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+
+let audio;
+let noiseBuffer;
+let soundEnabled = false;
 
 const suits = {
   S: { mark: '♠', name: 'pique', red: false },
@@ -35,6 +43,81 @@ const replayNotes = [
 let phase = 'decision';
 let street = 0;
 let folded = false;
+
+function playSound(kind) {
+  if (!soundEnabled || audio?.state !== 'running') return;
+
+  const start = audio.currentTime;
+  const chip = kind === 'chips';
+  const taps = chip ? [0, .035, .074] : [0];
+  for (const [index, time] of taps.entries()) {
+    const source = audio.createBufferSource();
+    const filter = audio.createBiquadFilter();
+    const envelope = audio.createGain();
+    const at = start + time;
+    source.buffer = noiseBuffer;
+    filter.type = 'bandpass';
+    filter.frequency.value = chip ? 2050 - index * 190 : 890;
+    filter.Q.value = chip ? 3.5 : .85;
+    envelope.gain.setValueAtTime(.001, at);
+    envelope.gain.exponentialRampToValueAtTime(chip ? .085 : .11, at + .012);
+    envelope.gain.exponentialRampToValueAtTime(.001, at + (chip ? .082 : .14));
+    source.connect(filter).connect(envelope).connect(audio.destination);
+    source.start(at);
+  }
+}
+
+if (AudioContext) {
+  soundToggle.hidden = false;
+  soundToggle.addEventListener('click', async () => {
+    if (soundEnabled) {
+      soundEnabled = false;
+      soundToggle.setAttribute('aria-pressed', 'false');
+      return;
+    }
+
+    try {
+      if (!audio) {
+        audio = new AudioContext();
+        noiseBuffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * .16), audio.sampleRate);
+        const samples = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      }
+      await audio.resume();
+      soundEnabled = audio.state === 'running';
+      soundToggle.setAttribute('aria-pressed', String(soundEnabled));
+      playSound('cards');
+    } catch {
+      soundToggle.setAttribute('aria-pressed', 'false');
+    }
+  });
+}
+
+if (document.fullscreenEnabled && salon.requestFullscreen) {
+  fullscreenToggle.hidden = false;
+  fullscreenToggle.addEventListener('click', () => {
+    const request = document.fullscreenElement ? document.exitFullscreen() : salon.requestFullscreen();
+    request.catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const label = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran';
+    fullscreenToggle.setAttribute('aria-label', label);
+    fullscreenToggle.title = label;
+  });
+}
+
+if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  table.addEventListener('pointermove', (event) => {
+    if (reducedMotion.matches) return;
+    const rect = table.getBoundingClientRect();
+    table.style.setProperty('--light-x', `${(event.clientX - rect.left) / rect.width * 100}%`);
+    table.style.setProperty('--light-y', `${(event.clientY - rect.top) / rect.height * 100}%`);
+  });
+  table.addEventListener('pointerleave', () => {
+    table.style.removeProperty('--light-x');
+    table.style.removeProperty('--light-y');
+  });
+}
 
 function makeCard(code) {
   const card = cardTemplate.content.firstElementChild.cloneNode(true);
@@ -224,6 +307,14 @@ function renderPanel() {
   byId('equity').hidden = phase !== 'replay';
   byId('panel-metric').hidden = phase !== 'decision';
   if (phase === 'replay') renderEquity();
+  if (!reducedMotion.matches) {
+    const body = byId('panel-title').parentElement;
+    body.getAnimations().forEach((animation) => animation.cancel());
+    body.animate(
+      [{ opacity: .48, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 300, easing: 'ease-out' },
+    );
+  }
 }
 
 function render() {
@@ -237,6 +328,7 @@ function restart() {
   phase = 'decision';
   street = 0;
   folded = false;
+  playSound('cards');
   render();
   primaryAction.focus({ preventScroll: true });
 }
@@ -244,19 +336,23 @@ function restart() {
 primaryAction.addEventListener('click', () => {
   switch (phase) {
     case 'decision':
+      playSound('chips');
       sendChipsToPot();
       phase = 'turn';
       street = 1;
       break;
     case 'turn':
+      playSound('cards');
       phase = 'river';
       street = 2;
       break;
     case 'river':
+      playSound('cards');
       phase = 'showdown';
       break;
     case 'showdown':
     case 'fold':
+      playSound('cards');
       phase = 'replay';
       street = 0;
       break;
@@ -265,6 +361,7 @@ primaryAction.addEventListener('click', () => {
         restart();
         return;
       }
+      playSound('cards');
       street++;
       break;
   }
@@ -278,6 +375,7 @@ secondaryAction.addEventListener('click', () => {
   }
   phase = 'fold';
   folded = true;
+  playSound('cards');
   render();
   primaryAction.focus({ preventScroll: true });
 });
@@ -286,6 +384,7 @@ resetAction.addEventListener('click', restart);
 for (const button of streetButtons) {
   button.addEventListener('click', () => {
     street = Number(button.dataset.street);
+    playSound('cards');
     render();
   });
 }

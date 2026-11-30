@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111613">
-  <meta name="description" content="Jouez une main de Texas Hold’em dans votre navigateur, puis rejouez chaque carte pour comprendre comment les chances ont évolué.">
+  <meta name="theme-color" content="#10110e">
+  <meta name="description" content="Prenez place à la table de Local Poker. Jouez une main de Texas Hold’em et rejouez-la du flop à la river.">
   <link rel="canonical" href="https://poker.aristidew.com/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preload" href="/demo/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,114 +13,152 @@
   <script type="module" src="/demo/poker.js"></script>
 </head>
 <body>
-  <header class="site-header frame">
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">♠</span>
-      <span>Local Poker</span>
-    </a>
-    <a class="app-link" href="/app/">Ouvrir l’app <span aria-hidden="true">↗</span></a>
-  </header>
+  <a class="skip-link" href="#decision">Aller à la décision</a>
+  <main>
+    <div class="salon" id="salon">
+      <header class="site-header frame">
+        <a class="brand" href="/" aria-label="Local Poker, accueil">
+          <span class="brand-mark" aria-hidden="true">♠</span>
+          <span>Local Poker</span>
+        </a>
+        <nav class="site-nav" aria-label="Navigation principale">
+          <a href="#table">La table</a>
+          <a href="#application">Jouer entre amis</a>
+        </nav>
+        <div class="header-actions">
+          <button type="button" class="sound-button" id="sound-toggle" aria-pressed="false" hidden><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Son</button>
+          <a class="app-link" href="/app/">Ouvrir l’app</a>
+        </div>
+      </header>
 
-  <main class="frame">
-    <div class="intro">
-      <div>
-        <p class="eyebrow intro-label">Texas Hold’em</p>
-        <h1>À vous <em>de jouer.</em></h1>
+      <noscript class="frame">Activez JavaScript pour jouer la main et accéder au replay.</noscript>
+      <section class="experience frame" id="experience" aria-labelledby="titre">
+        <div class="intro">
+          <p class="eyebrow intro-label">Texas Hold’em <span aria-hidden="true">·</span> Face à face</p>
+          <h1 id="titre">À vous<br> <em>de jouer.</em></h1>
+        </div>
+
+        <div class="table-panel" id="table">
+          <div class="table-scene" id="table-scene">
+            <picture class="table-photo" aria-hidden="true">
+              <source media="(max-width: 700px)" srcset="/demo/table-portrait.webp">
+              <img src="/demo/table.webp" width="1672" height="941" alt="" fetchpriority="high">
+            </picture>
+            <div class="table-glow" aria-hidden="true"></div>
+            <div class="table-crest" aria-hidden="true">♠</div>
+            <div class="table-topline">
+              <span class="street-label"><span id="table-street">Flop</span></span>
+              <button type="button" class="icon-button fullscreen-button" id="fullscreen-toggle" aria-label="Plein écran" title="Plein écran" hidden><span aria-hidden="true"></span></button>
+            </div>
+
+            <div class="table-content">
+              <div class="seat opponent-seat">
+                <div class="seat-label">
+                  <span class="seat-avatar opponent-avatar" aria-hidden="true">C</span>
+                  <span>Camille</span>
+                  <span class="seat-tag" id="opponent-badge">Mise 24</span>
+                </div>
+                <div class="hole-cards" id="opponent-cards" role="group" aria-label="Cartes de Camille"></div>
+              </div>
+
+              <div class="board">
+                <div class="pot">
+                  <span class="chip-stack" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="pot-label">Pot</span>
+                  <strong id="pot-value">72</strong>
+                </div>
+                <div id="board-cards" class="board-cards" role="group" aria-label="Cartes communes"></div>
+                <div class="felt-legend" aria-hidden="true"><span></span> Local Poker <span></span></div>
+              </div>
+
+              <div class="seat player-seat">
+                <div class="hole-cards" id="player-cards" role="group" aria-label="Vos cartes"></div>
+                <div class="seat-label">
+                  <span class="seat-avatar player-avatar" aria-hidden="true">♠</span>
+                  <span>Vous</span>
+                  <span class="seat-tag" id="player-badge">À vous</span>
+                </div>
+              </div>
+            </div>
+            <div class="table-chips table-chips-gold" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="table-chips table-chips-red" aria-hidden="true"><i></i><i></i><i></i></div>
+          </div>
+
+          <div class="timeline" id="timeline">
+            <div class="street-steps" role="group" aria-label="Étapes de la main">
+              <button type="button" class="street-step" data-street="0" disabled aria-current="step"><span>Flop</span><small>3 cartes</small></button>
+              <button type="button" class="street-step" data-street="1" disabled><span>Turn</span><small>4ᵉ carte</small></button>
+              <button type="button" class="street-step" data-street="2" disabled><span>River</span><small>5ᵉ carte</small></button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="decision-panel" id="decision" aria-label="Décision et analyse">
+          <div class="panel-top">
+            <span class="eyebrow" id="panel-label">Votre décision</span>
+            <button type="button" class="icon-button reset-button" id="reset-hand" title="Recommencer" aria-label="Recommencer" hidden><span aria-hidden="true">↺</span></button>
+            <span class="panel-suit" id="panel-suit" aria-hidden="true">♦</span>
+          </div>
+
+          <div class="panel-body" aria-live="polite" aria-atomic="true">
+            <h2 id="panel-title">Vous suivez ?</h2>
+            <p id="panel-description">Vous avez deux piques en main et deux au flop. Camille mise 24 jetons.</p>
+          </div>
+
+          <div class="equity" id="equity" hidden>
+            <div class="equity-heading">
+              <span>Chances de gagner</span>
+              <span id="equity-count"></span>
+            </div>
+            <div class="equity-values">
+              <div><span class="equity-key you-key" aria-hidden="true"></span><span>Vous</span><strong id="player-equity">0 %</strong></div>
+              <div><span class="equity-key opponent-key" aria-hidden="true"></span><span>Camille</span><strong id="opponent-equity">0 %</strong></div>
+            </div>
+            <div class="equity-bar" aria-hidden="true"><span id="equity-fill"></span></div>
+            <p class="equity-note">Calcul avec les deux mains révélées.</p>
+          </div>
+
+          <div class="panel-metric" id="panel-metric">
+            <div><span>À suivre</span><strong>24</strong></div>
+            <div><span>Pot si vous suivez</span><strong>96</strong></div>
+          </div>
+
+          <div class="panel-actions">
+            <button type="button" class="action action-primary" id="primary-action" disabled><span id="primary-label">Suivre · 24</span></button>
+            <button type="button" class="action action-secondary" id="secondary-action" disabled>Se coucher</button>
+          </div>
+        </aside>
+      </section>
+      <div class="salon-foot frame">
+        <span>Main de démonstration <span aria-hidden="true">·</span> Jetons virtuels</span>
+        <a href="#application">À propos de Local Poker</a>
       </div>
-      <p class="intro-copy">Jouez une main, puis découvrez comment chaque carte change les chances de gagner.</p>
     </div>
 
-    <noscript>Activez JavaScript pour jouer la main et accéder au replay.</noscript>
-    <section class="experience" id="experience" aria-label="Main jouable">
-      <div class="table-panel">
-        <div class="table-scene" id="table-scene">
-          <picture class="table-photo" aria-hidden="true">
-            <source media="(max-width: 520px)" srcset="/demo/table-portrait.webp">
-            <img src="/demo/table.webp" width="1672" height="941" alt="" fetchpriority="high">
-          </picture>
-          <div class="table-topline">
-            <span class="street-label"><span class="live-dot" aria-hidden="true"></span><span id="table-street">Flop</span></span>
-            <span class="table-type">Face à face</span>
-          </div>
-          <div class="table-content">
-            <div class="seat opponent-seat">
-              <div class="seat-label">
-                <span class="seat-avatar opponent-avatar" aria-hidden="true">♣</span>
-                <span>Camille</span>
-                <span class="seat-tag" id="opponent-badge">Mise 24</span>
-              </div>
-              <div class="hole-cards" id="opponent-cards" role="group" aria-label="Cartes de Camille"></div>
-            </div>
-            <div class="board">
-              <div class="pot">
-                <span class="chip-stack" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="pot-label">Pot</span>
-                <strong id="pot-value">72</strong>
-              </div>
-              <div id="board-cards" class="board-cards" role="group" aria-label="Cartes communes"></div>
-            </div>
-            <div class="seat player-seat">
-              <div class="hole-cards" id="player-cards" role="group" aria-label="Vos cartes"></div>
-              <div class="seat-label">
-                <span class="seat-avatar player-avatar" aria-hidden="true">♠</span>
-                <span>Vous</span>
-                <span class="seat-tag" id="player-badge">À vous</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="timeline" id="timeline">
-          <span class="timeline-name">La main</span>
-          <div class="street-steps" role="group" aria-label="Étapes de la main">
-            <button type="button" class="street-step" data-street="0" disabled aria-current="step"><span>Flop</span><small>3 cartes</small></button>
-            <button type="button" class="street-step" data-street="1" disabled><span>Turn</span><small>4ᵉ carte</small></button>
-            <button type="button" class="street-step" data-street="2" disabled><span>River</span><small>5ᵉ carte</small></button>
-          </div>
-        </div>
+    <section class="after-hours" id="application" aria-labelledby="app-title">
+      <div class="after-hours-media">
+        <img src="/demo/salon.webp" width="1600" height="900" alt="Jetons crème et bordeaux sur le feutre vert, sous les lampes d’un salon de poker" loading="lazy" decoding="async">
       </div>
-
-      <aside class="decision-panel" aria-label="Décision et analyse">
-        <div class="panel-top">
-          <span class="eyebrow" id="panel-label">Votre décision</span>
-          <button type="button" class="reset-button" id="reset-hand" title="Recommencer" aria-label="Recommencer" hidden><span aria-hidden="true">↺</span></button>
-          <span class="panel-suit" id="panel-suit" aria-hidden="true">♦</span>
+      <div class="after-hours-content">
+        <p class="eyebrow"><span aria-hidden="true">♣</span> Jouer entre amis</p>
+        <h2 id="app-title">Même table.<br><em>Chacun son écran.</em></h2>
+        <p>Un téléphone fait office de croupier. Les autres rejoignent la table sur le même Wi-Fi ou point d’accès, en scannant un QR code. Chacun reçoit ses cartes sur son écran.</p>
+        <dl class="app-formats">
+          <div><dt>Texas Hold’em</dt><dd>2 à 10 joueurs</dd></div>
+          <div><dt>Tarot français</dt><dd>3 à 5 joueurs</dd></div>
+        </dl>
+        <div class="app-actions">
+          <a class="action action-primary" href="/app/">Ouvrir l’app</a>
+          <a class="text-link" href="#table">Revenir à la table</a>
         </div>
-
-        <div class="panel-body" aria-live="polite" aria-atomic="true">
-          <h2 id="panel-title">Vous suivez ?</h2>
-          <p id="panel-description">Vous avez deux piques en main et deux au flop. Camille mise 24 jetons.</p>
-        </div>
-
-        <div class="equity" id="equity" hidden>
-          <div class="equity-heading">
-            <span>Chances de gagner</span>
-            <span id="equity-count"></span>
-          </div>
-          <div class="equity-values">
-            <div><span class="equity-key you-key" aria-hidden="true"></span><span>Vous</span><strong id="player-equity">0 %</strong></div>
-            <div><span class="equity-key opponent-key" aria-hidden="true"></span><span>Camille</span><strong id="opponent-equity">0 %</strong></div>
-          </div>
-          <div class="equity-bar" aria-hidden="true"><span id="equity-fill"></span></div>
-          <p class="equity-note">Calcul avec les deux mains révélées.</p>
-        </div>
-
-        <div class="panel-actions">
-          <button type="button" class="action action-primary" id="primary-action" disabled><span id="primary-label">Suivre · 24</span><span aria-hidden="true">→</span></button>
-          <button type="button" class="action action-secondary" id="secondary-action" disabled>Se coucher</button>
-        </div>
-
-        <div class="panel-metric" id="panel-metric">
-          <div><span id="metric-first-label">À suivre</span><strong id="metric-first-value">24</strong></div>
-          <div><span id="metric-second-label">Pot si vous suivez</span><strong id="metric-second-value">96</strong></div>
-        </div>
-      </aside>
+        <p class="app-note">La création d’une table locale se fait depuis l’app mobile.</p>
+      </div>
     </section>
   </main>
 
   <footer class="site-footer frame">
-    <span>Une main de démonstration · Jetons virtuels</span>
-    <a href="https://aristidew.com/">Par Aristide <span aria-hidden="true">↗</span></a>
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">♠</span>Local Poker</a>
+    <a href="https://aristidew.com/">Par Aristide</a>
   </footer>
 
   <template id="card-template">
