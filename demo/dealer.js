@@ -111,42 +111,91 @@ function prepareEyes(image, canvas) {
   };
 }
 
+const ease = t => t * t * (3 - 2 * t);
+
+function outlineHand(ctx) {
+  // The trace follows the cuff, knuckles and the four visible fingertips.
+  ctx.translate(590 - gripX, 492 - gripY);
+  ctx.scale(1 / 3, 1 / 3);
+  const outline = new Path2D('M 277 199 Q 278 149 337 126 Q 370 113 393 134 Q 424 175 477 194 Q 521 211 542 226 Q 563 250 584 267 Q 607 285 633 305 Q 643 312 631 326 L 644 350 Q 653 370 640 378 Q 628 386 615 377 Q 611 391 598 392 Q 578 394 567 378 Q 565 393 549 392 Q 533 393 514 374 L 498 358 Q 514 378 493 384 Q 478 390 458 373 Q 432 351 406 336 Q 368 324 350 299 Q 337 280 333 250 Q 331 239 314 233 L 278 210 Z');
+  ctx.fill(outline);
+  ctx.resetTransform();
+}
+
 function prepareGrip(image, canvas, fingers) {
   const { width, height } = canvas;
-  const base = copyPlate(image, gripX, gripY, width, height);
-  const cutout = document.createElement('canvas');
-  cutout.width = width;
-  cutout.height = height;
-  const mask = cutout.getContext('2d');
-  mask.save();
-  // Trace the actual silhouette, including the space between the fingertips.
-  mask.translate(590 - gripX, 492 - gripY);
-  mask.scale(1 / 3, 1 / 3);
-  const outline = new Path2D('M 277 199 Q 278 149 337 126 Q 370 113 393 134 Q 424 175 477 194 Q 521 211 542 226 Q 563 250 584 267 Q 607 285 633 305 Q 643 312 631 326 L 644 350 Q 653 370 640 378 Q 628 386 615 377 Q 611 391 598 392 Q 578 394 567 378 Q 565 393 549 392 Q 533 393 514 374 L 498 358 Q 514 378 493 384 Q 478 390 458 373 Q 432 351 406 336 Q 368 324 350 299 Q 337 280 333 250 Q 331 239 314 233 L 278 210 Z');
-  mask.clip(outline);
-  mask.setTransform(1, 0, 0, 1, 0, 0);
-  mask.drawImage(base, 0, 0);
-  mask.restore();
+  const plate = copyPlate(image, gripX, gripY, width, height);
+  const source = plate.getContext('2d').getImageData(0, 0, width, height).data;
+  const stencil = document.createElement('canvas');
+  stencil.width = width;
+  stencil.height = height;
+  const mask = stencil.getContext('2d', { willReadFrequently: true });
+  outlineHand(mask);
+  const silhouette = mask.getImageData(0, 0, width, height).data;
+  mask.clearRect(0, 0, width, height);
+  mask.filter = 'blur(10px)';
+  outlineHand(mask);
+  const surround = mask.getImageData(0, 0, width, height).data;
+
   const back = canvas.getContext('2d');
   const front = fingers.getContext('2d');
+  const backdrop = back.createImageData(width, height);
+  const cutout = front.createImageData(width, height);
+  const pixels = [];
+  for (let y = 16; y < height; y++) {
+    for (let x = 20; x < width - 2; x++) {
+      const i = (y * width + x) * 4;
+      if (!surround[i + 3] && !silhouette[i + 3]) continue;
 
-  return (push) => {
-    back.clearRect(0, 0, width, height);
-    front.clearRect(0, 0, width, height);
-    // Keep the cuff pinned and progressively extend the fingers with the card.
-    let nextY = 0;
-    for (let y = 0; y < height; y++) {
-      const bend = smooth((y - 64) / 58);
-      const dx = push * 8 * bend;
-      const endY = Math.round(y + 1 + push * 4 * bend);
-      if (endY > nextY) {
-        back.drawImage(base, 0, y, width, 1, dx, nextY, width, endY - nextY);
-        front.drawImage(cutout, 0, y, width, 1, dx, nextY, width, endY - nextY);
-      }
-      nextY = endY;
+      // Pin the wrist where it meets the cuff. The palm turns as a unit.
+      const along = (x - 96) * .79 + (y - 69) * .61;
+      const wrist = ease(smooth(along / 37));
+      const tips = ease(smooth((along - 49) / 39));
+      const support = smooth(surround[i + 3] / 65) * ease(smooth((height - y) / 12));
+      const indexFinger = tips * ease(smooth(((x - 185) - (y - 112) * .55) / 18));
+      const rail = ease(smooth((111 - y) / 18));
+      pixels.push({ i, x, y, wrist, tips, indexFinger, support, rail });
     }
+  }
+
+  return (press, lift, direction) => {
+    const angle = (press * -.043 + lift * .056) * (direction.x < -.14 ? -.48 : 1);
+    const tx = direction.x * press * 9.5;
+    const ty = direction.y * press * 9.5 - lift * 5.3;
+    for (const { i, x, y, wrist, tips, indexFinger, support, rail } of pixels) {
+      // The wrist turns first, then the fingertips lift and draw back at release.
+      const strength = wrist * support;
+      const curl = lift * (tips * 4 + indexFinger * 2.1);
+      const dx = strength * (tx - (y - 69) * angle - curl * .62);
+      const dy = strength * (ty + (x - 96) * angle - curl);
+      const u = Math.max(0, Math.min(width - 1.001, x - dx));
+      const v = Math.max(0, Math.min(height - 1.001, y - dy));
+      const ix = Math.floor(u), iy = Math.floor(v);
+      const fx = u - ix, fy = v - iy;
+      const top = (iy * width + ix) * 4;
+      const bottom = top + width * 4;
+      const upperMask = silhouette[top + 3] + (silhouette[top + 7] - silhouette[top + 3]) * fx;
+      const lowerMask = silhouette[bottom + 3] + (silhouette[bottom + 7] - silhouette[bottom + 3]) * fx;
+      const alpha = upperMask + (lowerMask - upperMask) * fy;
+      const handCoverage = Math.max(alpha, silhouette[i + 3]);
+      // Preserve the straight seams in the leather just outside the hand.
+      const coverage = 1 - rail * (1 - smooth(handCoverage / 140));
+      for (let channel = 0; channel < 3; channel++) {
+        const a = top + channel, b = bottom + channel;
+        const upper = source[a] + (source[a + 4] - source[a]) * fx;
+        const lower = source[b] + (source[b + 4] - source[b]) * fx;
+        const color = upper + (lower - upper) * fy;
+        backdrop.data[i + channel] = cutout.data[i + channel] = color;
+      }
+      backdrop.data[i + 3] = strength > 0 && (press || lift) ? 255 * coverage : 0;
+      cutout.data[i + 3] = alpha;
+    }
+    back.putImageData(backdrop, 0, 0);
+    front.putImageData(cutout, 0, 0);
   };
 }
+
+const restingDirection = { x: 0, y: 1 };
 
 export function animateDealer(image, reducedMotion) {
   const eyesCanvas = document.getElementById('dealer-eyes');
@@ -154,22 +203,14 @@ export function animateDealer(image, reducedMotion) {
   const fingers = document.getElementById('dealer-fingers');
   let drawEyes, drawGrip;
   let faceVisible = false, targetX = 0, targetY = 0, x = 0, y = 0;
-  let blinkStart = -10000, dealStart = -10000, restStart = -10000;
-  let restTimer = 0, touchTimer = 0;
-  let frame = 0, blinkTimer = 0, lastTime = 0, previousBlink = -1, previousGrip = -1;
+  let blinkStart = -10000, touchTimer = 0;
+  let frame = 0, blinkTimer = 0, lastTime = 0, previousBlink = -1;
+  let gesture;
+  let handMoving = false;
   let pointer;
 
   function queue() {
     if (!frame && drawGrip && !document.hidden) frame = requestAnimationFrame(paint);
-  }
-  function queueRest() {
-    clearTimeout(restTimer);
-    if (!drawGrip || document.hidden || reducedMotion.matches) return;
-    restTimer = setTimeout(() => {
-      restStart = performance.now();
-      queue();
-      queueRest();
-    }, 4200 + Math.random() * 4500);
   }
   function queueBlink() {
     clearTimeout(blinkTimer);
@@ -194,15 +235,17 @@ export function animateDealer(image, reducedMotion) {
     const reduced = reducedMotion.matches;
     const dt = Math.min(100, now - lastTime);
     lastTime = now;
-    const t = now - dealStart;
-    const inDeal = !reduced && t >= 0 && t < 720;
-    const settling = !reduced && now - restStart < 860;
-    const grip = inDeal ? Math.sin(Math.PI * smooth(t / 520)) ** 2
-      : settling ? .22 * Math.sin(Math.PI * smooth((now - restStart) / 860)) ** 2 : 0;
-    if (Math.abs(grip - previousGrip) > .002 || (grip === 0 && previousGrip !== 0)) {
-      drawGrip(grip);
-      previousGrip = grip;
+    const progress = gesture && Number(gesture.animation.currentTime) / gesture.duration;
+    const inDeal = !reduced && progress >= 0 && progress < 1;
+    const movingHand = inDeal && progress < .72;
+    if (movingHand) {
+      const press = ease(smooth((progress - .07) / .16)) * ease(smooth((.52 - progress) / .25));
+      const lift = ease(smooth((progress - .24) / .16)) * ease(smooth((.7 - progress) / .28));
+      drawGrip(press, lift, gesture.direction);
+    } else if (handMoving) {
+      drawGrip(0, 0, restingDirection);
     }
+    handMoving = movingHand;
     let moving = false;
     if (faceVisible || reduced) {
       const a = 1 - Math.exp(-dt / 70);
@@ -216,7 +259,7 @@ export function animateDealer(image, reducedMotion) {
       x = nx; y = ny; previousBlink = closed;
       moving = x !== tx || y !== ty || b < 1;
     }
-    if (moving || inDeal || settling) queue();
+    if (moving || inDeal) queue();
   }
   function onPointer(event) {
     clearTimeout(touchTimer);
@@ -233,24 +276,22 @@ export function animateDealer(image, reducedMotion) {
     if (event.pointerType === 'touch') touchTimer = setTimeout(lookAhead, 1450);
   }, { passive: true });
   document.addEventListener('pointercancel', lookAhead, { passive: true });
-  document.addEventListener('visibilitychange', () => { queueBlink(); queueRest(); queue(); });
-  reducedMotion.addEventListener('change', () => { queueBlink(); queueRest(); aim(); });
+  document.addEventListener('visibilitychange', () => { queueBlink(); queue(); });
+  reducedMotion.addEventListener('change', () => { queueBlink(); aim(); });
 
   function setup() {
     if (!image.naturalWidth || drawGrip) return;
     try {
       drawEyes = prepareEyes(image, eyesCanvas);
       drawGrip = prepareGrip(image, handCanvas, fingers);
-      drawGrip(0);
+      drawGrip(0, 0, restingDirection);
     } catch {
       // Canvas readback can be unavailable. The base portrait stays visible.
       drawEyes = drawGrip = undefined;
       return;
     }
-    previousGrip = 0;
     image.closest('.table-photo').classList.add('has-grip');
     queueBlink();
-    queueRest();
     queue();
   }
   if (image.complete) setup();
@@ -262,6 +303,13 @@ export function animateDealer(image, reducedMotion) {
       if (changed) queueBlink();
       if (visible || changed) aim();
     },
-    deal() { dealStart = performance.now(); queue(); },
+    deal(animation, duration, direction) {
+      gesture = { animation, duration, direction };
+      queue();
+    },
+    finishDeal(animation) {
+      if (gesture?.animation === animation) gesture = undefined;
+      queue();
+    },
   };
 }

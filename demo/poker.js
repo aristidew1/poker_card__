@@ -222,22 +222,27 @@ async function dealFromDealer(boardIndex, tempo = 1, signal) {
   flight.append(inner);
   gameUI.append(flight);
 
-  dealer.deal();
-  playSound('slide', .085 * tempo, -.3);
+  const duration = 570 * tempo;
+  const distance = Math.hypot(x, y) || 1;
+  const direction = { x: -x / distance, y: -y / distance };
+  const nudge = 11 * deckScale / scale;
   const slide = flight.animate([
     { transform: `translate(${x}px, ${y}px) ${gripPose}`, offset: 0 },
-    { transform: `translate(${x + 5}px, ${y + 3}px) ${gripPose}`, offset: .13 },
-    { transform: `translate(${x * .64}px, ${y * .68}px) rotate(-6deg) scale(${1 + (sourceX - 1) * .65}, ${1 + (sourceY - 1) * .65}) rotate(-65deg)`, offset: .36 },
-    { transform: `translate(${x * .08}px, ${y * .09}px) rotate(0deg) scale(1) rotate(-11deg)`, offset: .75 },
-    { transform: 'translate(0, 0) rotate(0deg) scale(1) rotate(0deg)' },
-  ], { duration: 650 * tempo, easing: 'linear', fill: 'both' });
-  playSound('flip', .58 * tempo);
+    { transform: `translate(${x}px, ${y}px) ${gripPose}`, offset: .08 },
+    { transform: `translate(${x + direction.x * nudge}px, ${y + direction.y * nudge}px) ${gripPose}`,
+      offset: .24, easing: 'cubic-bezier(.15,.55,.29,1)' },
+    { transform: `translate(${x * .44}px, ${y * .45}px) rotate(-5deg) scale(1.05, .91) rotate(-30deg)`,
+      offset: .55, easing: 'cubic-bezier(.18,.65,.38,1)' },
+    { transform: 'translate(0, 0) rotate(0deg) scale(1, 1) rotate(0deg)' },
+  ], { duration, fill: 'both' });
+  dealer.deal(slide, duration, direction);
+  playSound('slide', .14 * duration / 1000, -.3);
+  playSound('flip', .87 * duration / 1000);
   const flip = inner.animate([
     { transform: 'rotateY(0)' },
-    { transform: 'translateY(-8px) rotateY(86deg)', offset: .48 },
-    { transform: 'translateY(-1px) rotateY(173deg)', offset: .87 },
+    { transform: 'translateY(-3px) rotateY(90deg)', offset: .49 },
     { transform: 'rotateY(180deg)' },
-  ], { delay: 265 * tempo, duration: 345 * tempo, easing: 'ease-in-out', fill: 'both' });
+  ], { delay: .195 * duration, duration: .34 * duration, easing: 'ease-in-out', fill: 'both' });
   function cancel() {
     slide.cancel();
     flip.cancel();
@@ -246,6 +251,7 @@ async function dealFromDealer(boardIndex, tempo = 1, signal) {
   signal?.addEventListener('abort', cancel, { once: true });
   await Promise.all([slide.finished, flip.finished]).catch(() => {});
   signal?.removeEventListener('abort', cancel);
+  dealer.finishDeal(slide);
   return flight;
 }
 

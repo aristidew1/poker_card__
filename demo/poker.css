@@ -202,7 +202,6 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   filter: saturate(.95) brightness(.86);
 }
 .dealer-grip { left: 36.48325%; top: 52.07226%; width: 15.07177%; }
-#dealer-grip { mask-image: radial-gradient(ellipse at 60% 65%, #000 52%, transparent 76%); }
 .dealer-eyes { left: 46.05263%; top: 23.91073%; width: 7.47608%; }
 .dealer-foreground {
   position: absolute;
@@ -229,7 +228,9 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   inset: -9% 0 11%;
   border-radius: inherit;
   border: 1.3px solid #e3cda9;
-  background: var(--card-back);
+  background:
+    radial-gradient(ellipse at 42% 16%, #1b0d0e7d, transparent 75%),
+    var(--card-back);
   box-shadow: inset 0 0 0 1px #8f6350;
 }
 .dealer-flight {
@@ -250,6 +251,7 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   height: 100%;
   backface-visibility: hidden;
 }
+.dealer-flight .card-back { border-width: 1.3px; }
 .dealer-flight-face { transform: rotateY(180deg); }
 .table-glow {
   z-index: -1;
@@ -720,7 +722,7 @@ noscript { text-align: center; color: var(--gold); }
   .table-content { padding-block: clamp(114px, 33svh, 280px) 10px; gap: 8px; }
   .table-chips-gold { left: 5.5%; bottom: 31%; scale: .8; }
   .table-chips-red { left: 7%; top: 55%; scale: .73; }
-  .opponent-seat { margin-left: 5%; translate: 0 16px; }
+  .opponent-seat { justify-self: end; margin-inline: 0 5%; translate: 0 16px; }
   .experience[data-mode="replay"] .decision-panel {
     grid-template-columns: 1fr;
     grid-template-areas: "copy" "equity" "controls";
