@@ -1,731 +1,529 @@
-import { hand } from './hand-data.js';
-import { createDepthRenderer } from './camera-depth.js';
-import { animateDealer } from './dealer.js';
+// Master orchestrator for the Local Poker 3D Speakeasy Experience (Phase 2).
+// Connects the calibrated Three.js scene, PBR table, unified Speakeasy characters
+// (including YOUR character seen from behind on scroll pullback), articulated Croupière
+// hands deploying cards, YOUR POV hands holding your 2 real 3D cards, clay chips,
+// 3D QR smartphones, Hold'em engine, physical audio, and 4-Act scroll timeline.
+
+import * as THREE from 'three';
+import { createSpeakeasyScene } from './scene3d.js';
+import { buildPokerTable } from './table3d.js';
+import { buildCharactersAndRoom } from './characters3d.js';
+import { buildDealerHands } from './dealer-hands3d.js';
+import { buildCardsSystem, setCardMaxAnisotropy } from './cards3d.js';
+import { buildPlayerHandsRig } from './player-rig3d.js';
+import { buildChipsSystem } from './chips3d.js';
+import { buildPhonesSystem } from './phones3d.js';
+import { PokerGameEngine } from './game-engine.js';
+import { SpeakeasyAudio } from './audio-engine.js';
 
 const byId = (id) => document.getElementById(id);
-const cardTemplate = byId('card-template');
-const table = byId('table-scene');
-const experience = byId('experience');
-const gameUI = byId('game-ui');
-const drawDepth = createDepthRenderer(byId('casino-depth'), byId('casino-backdrop'));
-const dealerMouth = byId('dealer-mouth');
-const dealerDeck = document.querySelector('.dealer-deck i');
-const potChips = document.querySelector('.pot-chips-anchor');
-const speech = byId('salon-details');
-const speechLines = [...speech.querySelectorAll('.speech-line')];
-const welcome = speechLines[0].textContent;
-const speechNext = byId('speech-next');
-const speechReplay = byId('speech-replay');
-const speechApp = byId('speech-app');
-const speechStops = [.43, .64, .83];
-const potValue = byId('pot-value');
-const primaryAction = byId('primary-action');
-const secondaryAction = byId('secondary-action');
-const resetAction = byId('reset-hand');
-const streetButtons = [...document.querySelectorAll('.street-step')];
-const streetNames = ['Flop', 'Turn', 'River'];
+
+const canvas = byId('stage-canvas');
+const worldHud = byId('world-hud');
+const pillCamille = byId('pill-camille');
+const pillMarco = byId('pill-marco');
+const pillPot = byId('pill-pot');
+const camilleStatusEl = byId('camille-status');
+const marcoStatusEl = byId('marco-status');
+const streetTagEl = byId('street-tag');
+const potValueEl = byId('pot-value');
+
+const heroWhisper = byId('hero-whisper');
+const playerHandBadge = byId('player-hand-badge');
+const playerStackEl = byId('player-stack');
+const peekToggle = byId('peek-toggle');
+const peekLabel = byId('peek-label');
+const outcomeBanner = byId('outcome-banner');
+const dockActions = byId('dock-actions');
+const dockEndActions = byId('dock-end-actions');
+const btnCall = byId('btn-call');
+const btnRaise = byId('btn-raise');
+const btnFold = byId('btn-fold');
+const btnNewHand = byId('btn-new-hand');
+const btnReplay = byId('btn-replay');
+
+const replayBar = byId('replay-bar');
+const replaySteps = [...document.querySelectorAll('.replay-step')];
+const eqYouEl = byId('eq-you');
+const eqOppEl = byId('eq-opp');
+const eqHandLabelEl = byId('eq-hand-label');
+const eqFillEl = byId('eq-fill');
+const replayNoteEl = byId('replay-note');
+
+const soundToggle = byId('sound-toggle');
+const aboutToggle = byId('about-toggle');
+const aboutDialog = byId('application');
+const returnPill = byId('return-pill');
+const progressBar = byId('chapter-progress-bar');
+const navLinks = [...document.querySelectorAll('.chapter-nav a')];
+const phoneButtons = [...document.querySelectorAll('[data-phone]')];
+const phoneCaption = byId('phone-caption');
+const modeButtons = [...document.querySelectorAll('[data-mode]')];
+const announcer = byId('live-announcer');
+
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const dealer = animateDealer(byId('casino-backdrop'), reducedMotion);
-const soundToggles = [byId('sound-toggle'), byId('speech-sound')];
-const fullscreenToggle = byId('fullscreen-toggle');
-const salon = byId('salon');
-const about = byId('application');
-const AudioContext = window.AudioContext || window.webkitAudioContext;
+const pctFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
+const STREET_NAMES = ['Flop', 'Turn', 'River'];
 
-let audio;
-let noiseBuffer;
-let soundEnabled = false;
-let effectsGain;
-let loungeGain;
-
-const suits = {
-  S: { mark: '♠', name: 'pique', red: false },
-  H: { mark: '♥', name: 'cœur', red: true },
-  D: { mark: '♦', name: 'carreau', red: true },
-  C: { mark: '♣', name: 'trèfle', red: false },
-};
-const printedFaces = ['QS', '7S', '2D', 'JS', '2C', 'AS', 'KS', 'QH', 'QC'];
-const rankNames = { A: 'As', K: 'Roi', Q: 'Dame', J: 'Valet' };
-const winningCards = new Set(['QS', 'QH', 'QC', '2D', '2C']);
-const percentage = new Intl.NumberFormat('fr-FR', {
-  style: 'percent',
-  maximumFractionDigits: 1,
-});
-
-const potOnDecision = hand.potBeforeBet + hand.bet;
-const potAfterCall = potOnDecision + hand.bet;
-const replayNotes = [
-  'Votre tirage couleur affronte un brelan de dames. Plusieurs cartes peuvent vous faire passer devant, mais Camille peut encore améliorer sa main.',
-  'Le valet de pique vous donne la meilleure couleur possible. Camille peut encore gagner avec un full ou un carré.',
-  'Le deux de trèfle double le tableau. Les dames de Camille forment un full, dames par les deux, et battent votre couleur.',
-];
-
-let phase = 'decision';
-let street = 0;
-let folded = false;
-let cameraUpdate = 0;
-let dealing = false;
-let opening;
-let speechIndex;
-
-const clamp = (value) => Math.min(1, Math.max(0, value));
-const ease = (value) => value * value * (3 - 2 * value);
-
-function scrollContainer() {
-  return document.fullscreenElement === salon ? salon : window;
-}
-
-function sceneOverflow() {
-  const viewportHeight = document.fullscreenElement === salon ? salon.clientHeight : window.innerHeight;
-  return Math.max(0, table.clientHeight - viewportHeight);
-}
-
-function handFinished() {
-  return phase === 'fold' || phase === 'showdown' || phase === 'replay';
-}
-
-function updateSpeechIntro() {
-  const finished = handFinished();
-  const intro = finished
-    ? folded
-      ? 'Tu as passé. Tu veux voir ce que la river aurait changé ?'
-      : 'Ta couleur était devant à la turn. Le dernier deux a donné un full à Camille.'
-    : welcome;
-  if (speechLines[0].textContent !== intro) speechLines[0].textContent = intro;
-  speechReplay.hidden = speechIndex !== 0 || !finished;
-}
-
-function showSpeech(index) {
-  if (speechIndex === index) return;
-  const continueFocused = document.activeElement === speechNext;
-  speechIndex = index;
-  speech.hidden = index === -1;
-  for (const [position, line] of speechLines.entries()) {
-    line.hidden = index !== null && position !== index;
-  }
-  const last = index === speechLines.length - 1;
-  speechNext.hidden = index === null || last;
-  updateSpeechIntro();
-  speechApp.hidden = index !== null && !last;
-  if (last && continueFocused) speechApp.focus({ preventScroll: true });
-
-  if (index === null || index < 0) return;
-  const bubble = speech.firstElementChild;
-  bubble.getAnimations().forEach((animation) => animation.cancel());
-  bubble.animate([
-    { opacity: .25, transform: 'translateY(8px)' },
-    { opacity: 1, transform: 'translateY(0)' },
-  ], { duration: 330, easing: 'ease-out' });
-  dealerMouth.getAnimations().forEach((animation) => animation.cancel());
-  dealerMouth.animate([
-    { opacity: 0, transform: 'scaleY(1)' },
-    { opacity: 1, transform: 'scaleY(1.17)', offset: .36 },
-    { opacity: 0, transform: 'scaleY(1)' },
-  ], { duration: 290, iterations: 3, easing: 'ease-in-out' });
-}
-
-function goToSpeech(index, behavior = 'smooth') {
-  const distance = experience.offsetHeight - table.offsetHeight;
-  scrollContainer().scrollBy({
-    top: experience.getBoundingClientRect().top + sceneOverflow() + distance * (speechStops[index] + .02),
-    behavior,
-  });
-}
-
-function updateCamera() {
-  cameraUpdate = 0;
-  const sceneWidth = table.clientWidth;
-  const sceneHeight = table.clientHeight;
-  const worldWidth = Math.max(sceneWidth, sceneHeight * 1672 / 941);
-  const worldHeight = worldWidth * 941 / 1672;
-  const portrait = sceneWidth < sceneHeight;
-  const closeZoom = Math.max(1, sceneHeight / worldHeight / (portrait ? .62 : .48));
-  const distance = Math.max(1, experience.offsetHeight - sceneHeight);
-  const overflow = sceneOverflow();
-  const scrolled = -experience.getBoundingClientRect().top - overflow;
-  const progress = reducedMotion.matches ? 0 : clamp(scrolled / distance);
-  if (progress > .012 || reducedMotion.matches) opening?.abort();
-  const pullback = ease(clamp(progress / .42));
-  const fade = ease(clamp((progress - .012) / .19));
-
-  table.style.setProperty('--camera-width', `${worldWidth}px`);
-  experience.style.setProperty('--pin-top', `${-overflow}px`);
-  const zoom = closeZoom + (1 - closeZoom) * pullback;
-  table.style.setProperty('--camera-zoom', String(zoom));
-  dealer.camera(worldHeight * zoom * .745 < sceneHeight && !reducedMotion.matches);
-  drawDepth(Math.sin(Math.PI * pullback));
-  table.style.setProperty('--game-opacity', String(1 - fade));
-  table.style.setProperty('--world-scale', String(zoom / closeZoom));
-  gameUI.inert = fade > .8;
-  if (loungeGain) loungeGain.gain.setTargetAtTime(soundEnabled ? .045 + pullback * .025 : 0, audio.currentTime, .14);
-  showSpeech(reducedMotion.matches ? null : speechStops.filter((stop) => progress >= stop).length - 1);
-}
-
-function scheduleCamera() {
-  if (!cameraUpdate) cameraUpdate = requestAnimationFrame(updateCamera);
-}
-
-function setMotion() {
-  experience.classList.toggle('is-cinematic', !reducedMotion.matches);
-  scheduleCamera();
-}
-
-window.addEventListener('scroll', scheduleCamera, { passive: true });
-window.addEventListener('resize', scheduleCamera, { passive: true });
-salon.addEventListener('scroll', scheduleCamera, { passive: true });
-reducedMotion.addEventListener('change', setMotion);
-new ResizeObserver(() => { scheduleCamera(); positionAward(); }).observe(table);
-setMotion();
-if (location.hash === '#salon-details' && !reducedMotion.matches) {
-  requestAnimationFrame(() => goToSpeech(0, 'instant'));
-}
-
-byId('salon-link').addEventListener('click', (event) => {
-  if (reducedMotion.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  goToSpeech(0);
-});
-
-speechNext.addEventListener('click', () => goToSpeech(speechIndex + 1));
-
-async function dealFromDealer(boardIndex, tempo = 1, signal) {
-  const game = gameUI.getBoundingClientRect();
-  const origin = dealerDeck.getBoundingClientRect();
-  const target = byId('board-cards').children[boardIndex].getBoundingClientRect();
-  const scale = game.width / gameUI.offsetWidth;
-  const width = target.width / scale;
-  const height = target.height / scale;
-  const x = (origin.left + origin.width / 2 - target.left - target.width / 2) / scale;
-  const y = (origin.top + origin.height / 2 - target.top - target.height / 2) / scale;
-  const frame = dealerDeck.closest('.casino-frame');
-  const deckScale = frame.getBoundingClientRect().width / frame.offsetWidth;
-  // The deck is held crosswise. Rotate the single card out of that grip
-  // in the plane of the felt, accounting for its foreshortened near edge.
-  const sourceX = dealerDeck.offsetWidth * deckScale / scale / height;
-  const sourceY = dealerDeck.offsetHeight * deckScale / scale / width;
-  const gripPose = `rotate(-10deg) scale(${sourceX}, ${sourceY}) rotate(-90deg)`;
-  const flight = document.createElement('span');
-  flight.className = 'dealer-flight';
-  flight.setAttribute('aria-hidden', 'true');
-  Object.assign(flight.style, {
-    left: `${(target.left - game.left) / scale}px`,
-    top: `${(target.top - game.top) / scale}px`,
-    width: `${width}px`,
-    height: `${height}px`,
-  });
-  const inner = document.createElement('span');
-  inner.className = 'dealer-flight-inner';
-  const back = makeCard('back');
-  const face = makeCard(hand.board[boardIndex]);
-  face.classList.add('dealer-flight-face');
-  inner.append(back, face);
-  flight.append(inner);
-  gameUI.append(flight);
-
-  const duration = 570 * tempo;
-  const distance = Math.hypot(x, y) || 1;
-  const direction = { x: -x / distance, y: -y / distance };
-  const nudge = 11 * deckScale / scale;
-  const slide = flight.animate([
-    { transform: `translate(${x}px, ${y}px) ${gripPose}`, offset: 0 },
-    { transform: `translate(${x}px, ${y}px) ${gripPose}`, offset: .08 },
-    { transform: `translate(${x + direction.x * nudge}px, ${y + direction.y * nudge}px) ${gripPose}`,
-      offset: .24, easing: 'cubic-bezier(.15,.55,.29,1)' },
-    { transform: `translate(${x * .44}px, ${y * .45}px) rotate(-5deg) scale(1.05, .91) rotate(-30deg)`,
-      offset: .55, easing: 'cubic-bezier(.18,.65,.38,1)' },
-    { transform: 'translate(0, 0) rotate(0deg) scale(1, 1) rotate(0deg)' },
-  ], { duration, fill: 'both' });
-  dealer.deal(slide, duration, direction);
-  playSound('slide', .14 * duration / 1000, -.3);
-  playSound('flip', .87 * duration / 1000);
-  const flip = inner.animate([
-    { transform: 'rotateY(0)' },
-    { transform: 'translateY(-3px) rotateY(90deg)', offset: .49 },
-    { transform: 'rotateY(180deg)' },
-  ], { delay: .195 * duration, duration: .34 * duration, easing: 'ease-in-out', fill: 'both' });
-  function cancel() {
-    slide.cancel();
-    flip.cancel();
-    flight.remove();
-  }
-  signal?.addEventListener('abort', cancel, { once: true });
-  await Promise.all([slide.finished, flip.finished]).catch(() => {});
-  signal?.removeEventListener('abort', cancel);
-  dealer.finishDeal(slide);
-  return flight;
-}
-
-byId('about-toggle').addEventListener('click', () => about.showModal());
-if (location.hash === '#application') about.showModal();
-
-const soundProfiles = {
-  cards: { taps: [0], frequency: 1100, duration: .115, gain: .10 },
-  chips: { taps: [0, .032, .077], frequency: 1950, duration: .09, gain: .105, ring: 750 },
-  slide: { taps: [0], frequency: 730, duration: .29, gain: .085, endFrequency: 260 },
-  flip: { taps: [0], frequency: 1680, duration: .12, gain: .125, ring: 215 },
+const PHONE_CAPTIONS = {
+  host: 'Le Host mélange le paquet et pilote Flop, Turn et River — aucune carte adverse ne transite sur le réseau des autres joueurs.',
+  camille: 'Camille reçoit uniquement sa propre main chiffrée sur le Wi-Fi local. Son écran reste privé autour de la table.',
+  marco: 'Marco rejoint en un scan QR, voit le board en temps réel et contrôle sa main sans aucune connexion Internet.',
 };
 
-function playSound(kind, delay = 0, pan = 0) {
-  if (!soundEnabled || audio?.state !== 'running') return;
-  const { taps, frequency, duration, gain, ring, endFrequency } = soundProfiles[kind];
+// --- Initialize 3D Speakeasy World ---
+const stage = createSpeakeasyScene(canvas);
+setCardMaxAnisotropy(stage.maxAnisotropy);
 
-  const output = audio.createStereoPanner ? audio.createStereoPanner() : effectsGain;
-  if (output !== effectsGain) {
-    output.pan.setValueAtTime(pan, audio.currentTime + delay);
-    if (kind === 'slide') output.pan.linearRampToValueAtTime(0, audio.currentTime + delay + duration);
-    output.connect(effectsGain);
-  }
-  for (const [index, time] of taps.entries()) {
-    const source = audio.createBufferSource();
-    const filter = audio.createBiquadFilter();
-    const envelope = audio.createGain();
-    const at = audio.currentTime + time + delay;
-    source.buffer = noiseBuffer;
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(frequency - index * 190, at);
-    filter.Q.value = ring ? 2.4 : .8;
-    if (endFrequency) filter.frequency.exponentialRampToValueAtTime(endFrequency, at + duration);
-    envelope.gain.setValueAtTime(.001, at);
-    envelope.gain.exponentialRampToValueAtTime(gain, at + (kind === 'slide' ? .035 : .008));
-    envelope.gain.exponentialRampToValueAtTime(.001, at + duration);
-    source.connect(filter).connect(envelope).connect(output);
-    if (output !== effectsGain && index === taps.length - 1) source.onended = () => output.disconnect();
-    source.start(at);
-    source.stop(at + duration);
+const table = buildPokerTable();
+const room = buildCharactersAndRoom();
+const dealerHands = buildDealerHands(table.shoeOrigin);
+const cards = buildCardsSystem(table.shoeOrigin);
+const playerRig = buildPlayerHandsRig();
+const chips = buildChipsSystem();
+const phones = buildPhonesSystem();
 
-    if (ring) {
-      const tone = audio.createOscillator();
-      const tail = audio.createGain();
-      tone.type = 'triangle';
-      tone.frequency.value = ring - index * 65;
-      tail.gain.setValueAtTime(.025, at);
-      tail.gain.exponentialRampToValueAtTime(.001, at + .07);
-      tone.connect(tail).connect(output);
-      tone.start(at);
-      tone.stop(at + .07);
-    }
-  }
+// Attach camera to scene so camera-parented POV hands rig renders with full scene lighting!
+stage.scene.add(stage.camera);
+stage.camera.add(playerRig.root);
+
+stage.scene.add(room.group);
+stage.scene.add(table.group);
+stage.scene.add(dealerHands.group);
+stage.scene.add(cards.group);
+stage.scene.add(chips.group);
+stage.scene.add(phones.group);
+
+const engine = new PokerGameEngine();
+const audio = new SpeakeasyAudio();
+if (audio.supported) soundToggle.hidden = false;
+
+// 3D anchor points for zero-drift projected HUD badges
+const ANCHOR_CAMILLE = new THREE.Vector3(-0.98, 0.22, -0.24);
+const ANCHOR_MARCO = new THREE.Vector3(0.98, 0.22, -0.24);
+const ANCHOR_POT = new THREE.Vector3(0.0, 0.14, -0.34);
+
+// --- Interactive State ---
+let scrollAct = 0;
+let activeActIndex = 0;
+let pointerX = 0;
+let pointerY = 0;
+let cardsVisiblePrivacy = true;
+let busyAnimating = false;
+let selectedGameMode = 'holdem';
+let lastHoveredPovCard = -1;
+
+const raycaster = new THREE.Raycaster();
+const ndcPointer = new THREE.Vector2();
+
+function computeScrollAct() {
+  const vh = Math.max(1, window.innerHeight);
+  return Math.max(0, Math.min(3, window.scrollY / vh));
 }
 
-function initializeAudio() {
-  audio = new AudioContext();
-  effectsGain = audio.createGain();
-  effectsGain.gain.value = 0;
-  effectsGain.connect(audio.destination);
-  noiseBuffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * .34), audio.sampleRate);
-  const samples = noiseBuffer.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+function updateNavForAct(actFloat) {
+  const idx = Math.max(0, Math.min(3, Math.round(actFloat)));
+  progressBar.style.transform = `scaleX(${actFloat / 3})`;
+  returnPill.hidden = actFloat < 0.72;
 
-  const lounge = audio.createBufferSource();
-  lounge.loop = true;
-  lounge.buffer = audio.createBuffer(1, audio.sampleRate * 5, audio.sampleRate);
-  const room = lounge.buffer.getChannelData(0);
-  for (let i = 0; i < room.length; i++) {
-    const position = i / room.length * Math.PI * 2;
-    const movement = .65 + Math.sin(position * 2) * .19 + Math.sin(position * 7) * .1;
-    room[i] = (Math.random() * 2 - 1) * movement;
-  }
-  const ceiling = audio.createBiquadFilter();
-  ceiling.type = 'lowpass';
-  ceiling.frequency.value = 630;
-  const floor = audio.createBiquadFilter();
-  floor.type = 'highpass';
-  floor.frequency.value = 120;
-  loungeGain = audio.createGain();
-  loungeGain.gain.value = 0;
-  lounge.connect(ceiling).connect(floor).connect(loungeGain).connect(audio.destination);
-  lounge.start();
-}
-
-function syncSoundButtons() {
-  for (const button of soundToggles) {
-    button.setAttribute('aria-pressed', String(soundEnabled));
-    button.title = soundEnabled ? 'Couper le son' : 'Activer le son';
-  }
-  if (effectsGain) effectsGain.gain.setTargetAtTime(soundEnabled ? 1 : 0, audio.currentTime, .02);
-  scheduleCamera();
-}
-
-if (AudioContext) {
-  for (const button of soundToggles) {
-    button.hidden = false;
-    button.addEventListener('click', async () => {
-      soundEnabled = !soundEnabled;
-      syncSoundButtons();
-      if (!soundEnabled) return;
-
-      try {
-        if (!audio) initializeAudio();
-        await audio.resume();
-        if (soundEnabled) {
-          syncSoundButtons();
-          playSound('cards');
-        }
-      } catch {
-        soundEnabled = false;
-        syncSoundButtons();
-      }
+  if (idx !== activeActIndex) {
+    activeActIndex = idx;
+    navLinks.forEach((a, i) => {
+      if (i === idx) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
     });
   }
+
+  if (actFloat < 1.35 && selectedGameMode === 'tarot') {
+    setShowcaseMode('holdem');
+  }
 }
 
-if (document.fullscreenEnabled && salon.requestFullscreen) {
-  fullscreenToggle.hidden = false;
-  fullscreenToggle.addEventListener('click', () => {
-    const request = document.fullscreenElement ? document.exitFullscreen() : salon.requestFullscreen();
-    request.catch(() => {});
+function setShowcaseMode(mode) {
+  selectedGameMode = mode;
+  cards.setShowcaseMode(mode);
+  if (mode === 'holdem') {
+    cards.syncHandImmediate(engine.state);
+  }
+  modeButtons.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.mode === mode);
   });
-  document.addEventListener('fullscreenchange', () => {
-    const label = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran';
-    fullscreenToggle.setAttribute('aria-label', label);
-    fullscreenToggle.title = label;
+}
+
+function setActivePhone(kind) {
+  phones.setActivePhone(kind);
+  phoneCaption.textContent = PHONE_CAPTIONS[kind] ?? '';
+  phoneButtons.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.phone === kind);
   });
 }
 
-function makeCard(code) {
-  const card = cardTemplate.content.firstElementChild.cloneNode(true);
-  if (code === 'back') {
-    card.classList.add('card-back');
-    card.setAttribute('aria-label', 'Carte masquée');
-    card.querySelector('.card-pip').textContent = '✦';
-  } else {
-    const suit = suits[code.at(-1)];
-    const rank = code.slice(0, -1);
-    card.dataset.red = String(suit.red);
-    const print = printedFaces.indexOf(code);
-    if (print !== -1) {
-      card.classList.add('printed');
-      card.style.setProperty('--face-position', `${print * 100 / (printedFaces.length - 1)}%`);
-    }
-    card.setAttribute('aria-label', `${rankNames[rank] ?? rank} de ${suit.name}`);
-    card.querySelector('.card-pip').textContent = suit.mark;
-    for (const corner of card.querySelectorAll('.card-corner')) {
-      corner.querySelector('b').textContent = rank;
-      corner.querySelector('small').textContent = suit.mark;
-    }
-  }
-  return card;
+function syncPrivacyUI() {
+  playerRig.setPrivacyVisible(cardsVisiblePrivacy);
+  peekToggle.setAttribute('aria-pressed', String(cardsVisiblePrivacy));
+  peekLabel.textContent = cardsVisiblePrivacy ? 'Cartes visibles' : 'Cartes masquées';
 }
 
-function renderCards(container, codes, highlight) {
-  for (const [index, code] of codes.entries()) {
-    let card = container.children[index];
-    if (card?.dataset.code !== code) {
-      if (code === 'empty') {
-        const slot = document.createElement('span');
-        slot.className = 'card-slot';
-        slot.setAttribute('aria-hidden', 'true');
-        slot.textContent = '·';
-        card = slot;
-      } else {
-        card = makeCard(code);
-      }
-      card.dataset.code = code;
-      if (container.children[index]) {
-        container.children[index].replaceWith(card);
-      } else {
-        container.append(card);
-      }
-    }
-    card.dataset.winning = String(highlight && winningCards.has(code));
-  }
-}
+function renderUI() {
+  const st = engine.state;
+  const activeStreet = st.phase === 'replay' ? st.replayStreet : st.street;
 
-function renderTable() {
-  const revealed = phase === 'showdown' || phase === 'replay';
-  const showdown = street === 2 && revealed;
-  const wonByOpponent = phase === 'fold' || showdown;
-  table.dataset.winner = wonByOpponent ? 'opponent' : '';
-  table.dataset.folded = String(phase === 'fold');
-  renderCards(byId('board-cards'), hand.board.map((card, index) => (
-    index < street + 3 ? card : 'empty'
-  )), showdown);
-  renderCards(byId('opponent-cards'), revealed ? hand.opponent : ['back', 'back'], showdown);
-  renderCards(byId('player-cards'), hand.player, false);
+  streetTagEl.textContent = st.phase === 'showdown' ? 'Abattage' : STREET_NAMES[activeStreet];
+  potValueEl.textContent = String(st.phase === 'replay' ? st.potHistory[activeStreet] : st.pot);
+  camilleStatusEl.textContent = st.camilleStatus;
+  marcoStatusEl.textContent = st.marcoStatus;
+  playerStackEl.textContent = String(engine.playerStack);
 
-  byId('table-street').textContent = phase === 'showdown' ? 'Abattage' : streetNames[street];
-  byId('opponent-badge').textContent = revealed
-    ? hand.streets[street].opponentMadeHand
-    : { decision: `Mise ${hand.bet}`, fold: 'Gagne le pot' }[phase] ?? 'Check';
-  byId('player-badge').textContent =
-    { decision: 'À vous', fold: 'Couché' }[phase] ?? hand.streets[street].playerMadeHand;
+  pillCamille.classList.toggle('is-winner', st.winner === 'opponent' && (st.phase === 'showdown' || st.phase === 'fold'));
 
-  const pot = phase === 'decision' || phase === 'fold' || (phase === 'replay' && street === 0)
-    ? potOnDecision
-    : potAfterCall;
-  renderPot(pot);
-}
+  const currentEval = st.equities[activeStreet].playerEval;
+  playerHandBadge.textContent = st.phase === 'decision'
+    ? (st.street === 0 ? `${currentEval.label} · À vous` : currentEval.label)
+    : st.playerStatus;
+  playerHandBadge.classList.toggle('is-loss', st.winner === 'opponent');
 
-function positionAward() {
-  const scale = gameUI.getBoundingClientRect().width / gameUI.offsetWidth;
-  const from = potChips.getBoundingClientRect();
-  const to = byId('opponent-cards').getBoundingClientRect();
-  table.style.setProperty('--award-x', `${(to.right - from.left) / scale + 7}px`);
-  table.style.setProperty('--award-y', `${(to.bottom - from.bottom) / scale}px`);
-}
+  const isFinished = st.phase === 'showdown' || st.phase === 'fold' || st.phase === 'opponent-fold';
+  const isReplay = st.phase === 'replay';
 
-function renderPot(pot) {
-  table.dataset.called = String(pot === potAfterCall);
-  if (potValue.textContent === String(pot)) return;
-  potValue.textContent = pot;
-  if (reducedMotion.matches) return;
-  const badge = potValue;
-  badge.getAnimations().forEach((animation) => animation.cancel());
-  badge.animate(
-    [{ transform: 'translateY(-3px) scale(1.09)', offset: 0.36 }],
-    { duration: 330, easing: 'ease' },
-  );
-}
+  dockActions.hidden = isFinished || isReplay;
+  dockEndActions.hidden = !(isFinished || isReplay);
+  replayBar.hidden = !isReplay;
 
-function sendChipsToPot() {
-  const scene = gameUI.getBoundingClientRect();
-  const scale = scene.width / gameUI.offsetWidth;
-  const from = document.querySelector('.table-chips-gold').getBoundingClientRect();
-  const to = potChips.getBoundingClientRect();
-  return Promise.all([-12, 0, 12].map((shift) => {
-    const chip = document.createElement('span');
-    chip.className = 'flying-chip';
-    chip.setAttribute('aria-hidden', 'true');
-    chip.style.left = `${(from.left + from.width / 2 - scene.left) / scale + shift * .25}px`;
-    chip.style.top = `${(from.top + from.height / 2 - scene.top) / scale}px`;
-    gameUI.append(chip);
-    const travelX = (to.left + to.width / 2 - from.left - from.width / 2) / scale - shift * .25;
-    const travelY = (to.top + to.height / 2 - from.top - from.height / 2) / scale;
-    const flight = chip.animate([
-      { opacity: 0, transform: 'scale(.8)' },
-      { opacity: 1, offset: .12 },
-      { transform: `translate(${travelX * .54 + shift * .4}px, ${travelY * .58}px) rotate(-35deg)`, offset: .46 },
-      { opacity: 1, offset: .83 },
-      { opacity: 0, transform: `translate(${travelX}px, ${travelY}px) rotate(-75deg) scale(.7)` },
-    ], { duration: 318, delay: (shift + 12) * 2, easing: 'cubic-bezier(.15, .55, .4, 1)', fill: 'both' });
-    return flight.finished.catch(() => {}).then(() => chip.remove());
-  }));
-}
-
-async function advanceStreet(nextPhase, nextStreet) {
-  const calling = phase === 'decision';
-  const animated = !reducedMotion.matches;
-  const status = byId('deal-status');
-  const hadFocus = document.activeElement === primaryAction;
-  let flight;
-
-  dealing = true;
-  primaryAction.disabled = secondaryAction.disabled = resetAction.disabled = true;
-  status.textContent = nextStreet === 1 ? 'Distribution de la turn.' : 'Distribution de la river.';
-
-  try {
-    if (calling) {
-      table.dataset.betting = 'true';
-      if (animated) await sendChipsToPot();
-      playSound('chips');
-      renderPot(potAfterCall);
-    }
-
-    if (animated) flight = await dealFromDealer(nextStreet + 2);
-    else playSound('flip');
-  } finally {
-    delete table.dataset.betting;
-    phase = nextPhase;
-    street = nextStreet;
-    dealing = false;
-    resetAction.disabled = false;
-    render();
-    flight?.remove();
-    status.textContent = `${streetNames[street]}. ${hand.streets[street].playerMadeHand}.`;
-    if (hadFocus && document.activeElement === document.body) primaryAction.focus({ preventScroll: true });
-  }
-}
-
-function renderTimeline() {
-  for (const [index, button] of streetButtons.entries()) {
-    button.disabled = phase !== 'replay';
-    if (index === street) {
-      button.setAttribute('aria-current', 'step');
+  if (!isFinished && !isReplay) {
+    btnCall.textContent = st.toCall > 0 ? `Suivre · ${st.toCall}` : 'Parole';
+    btnRaise.textContent = `Relancer · ${st.raiseAmount}`;
+    btnRaise.disabled = busyAnimating || engine.playerStack < 10;
+    btnCall.disabled = busyAnimating;
+    btnFold.disabled = busyAnimating;
+    outcomeBanner.hidden = true;
+  } else if (isFinished) {
+    outcomeBanner.hidden = false;
+    outcomeBanner.classList.toggle('is-win', st.winner === 'player');
+    if (st.phase === 'opponent-fold') {
+      outcomeBanner.textContent = `Camille se couche face à votre pression — vous remportez ${st.pot} jetons !`;
+    } else if (st.phase === 'fold') {
+      outcomeBanner.textContent = `Vous passez. Camille empoche le pot de ${st.pot} jetons.`;
+    } else if (st.winner === 'player') {
+      outcomeBanner.textContent = `Victoire ! Votre ${st.equities[2].playerEval.label.toLowerCase()} remporte le pot de ${st.pot} jetons.`;
+    } else if (st.winner === 'tie') {
+      outcomeBanner.textContent = `Égalité à l’abattage — le pot de ${st.pot} jetons est partagé.`;
     } else {
-      button.removeAttribute('aria-current');
+      outcomeBanner.textContent = `Camille remporte ${st.pot} jetons avec ${st.equities[2].opponentEval.label.toLowerCase()}.`;
     }
+    btnReplay.textContent = 'Analyser la main';
+    btnReplay.hidden = false;
+  } else if (isReplay) {
+    outcomeBanner.hidden = true;
+    btnReplay.hidden = true;
+    const eq = st.equities[st.replayStreet];
+    const youPct = eq.wins / eq.total;
+    const oppPct = (eq.total - eq.wins - eq.ties) / eq.total;
+    eqYouEl.textContent = pctFormat.format(youPct);
+    eqOppEl.textContent = pctFormat.format(oppPct);
+    eqHandLabelEl.textContent = `${eq.playerEval.label} vs ${eq.opponentEval.label}`;
+    eqFillEl.style.width = `${youPct * 100}%`;
+    replayNoteEl.textContent = st.notes[st.replayStreet];
+    replaySteps.forEach((btn, i) => {
+      if (i === st.replayStreet) btn.setAttribute('aria-current', 'step');
+      else btn.removeAttribute('aria-current');
+    });
+  }
+
+  room.setGameMood({ phase: st.phase, winner: st.winner, scrollProgress: scrollAct });
+  syncPrivacyUI();
+}
+
+function handleAction(kind) {
+  if (busyAnimating || engine.state.phase !== 'decision') return;
+  heroWhisper.classList.add('is-faded');
+
+  const res = engine.act(kind);
+  if (res.event === 'none') return;
+
+  busyAnimating = true;
+  renderUI();
+
+  if (res.playerChipMove > 0) {
+    playerRig.triggerBetImpulse();
+    chips.throwBetChips('player', Math.min(5, Math.max(2, Math.round(res.playerChipMove / 12))), () => {
+      audio.playChipsCascade(3, 0.15);
+      chips.rebuildPot(engine.state.pot);
+    });
+  }
+
+  if (res.event === 'next-street') {
+    const newCardIdx = res.newStreet + 2; // 3 for Turn, 4 for River
+    const slotPos = cards.boardSlots[newCardIdx].restPos;
+    setTimeout(() => {
+      room.pulseDealerDeal(newCardIdx === 3 ? 0.35 : 0.75);
+      dealerHands.playSingleBoardDeal(
+        slotPos,
+        (releasePos) => {
+          cards.dealBoardCard(newCardIdx, engine.state.board[newCardIdx], {
+            fromPos: releasePos,
+            duration: 0.34,
+            onSlide: () => audio.playCardSlide(0.18),
+            onFlip: () => {
+              audio.playCardFlip(0.22);
+              if (res.opponentChipMove > 0) {
+                chips.throwBetChips('opponent', 3, () => {
+                  audio.playChipsCascade(2, -0.35);
+                  chips.rebuildPot(engine.state.pot);
+                });
+              }
+            },
+          });
+        },
+        () => {
+          busyAnimating = false;
+          renderUI();
+          announcer.textContent = `${STREET_NAMES[res.newStreet]} distribuée. ${engine.state.camilleStatus}.`;
+        },
+      );
+    }, res.playerChipMove > 0 ? 320 : 60);
+  } else {
+    // Showdown or Fold
+    setTimeout(() => {
+      cards.syncHandImmediate(engine.state);
+      playerRig.showImmediate(engine.state.player, {
+        folded: engine.state.folded,
+        winningSet: engine.getWinningCardSet(),
+      });
+      audio.playCardFlip(-0.18);
+      setTimeout(() => {
+        chips.awardPotTo(engine.state.winner);
+        audio.playChipsCascade(5, engine.state.winner === 'player' ? 0.25 : -0.4);
+        busyAnimating = false;
+        renderUI();
+        announcer.textContent = outcomeBanner.textContent;
+      }, 340);
+    }, res.playerChipMove > 0 ? 320 : 80);
   }
 }
 
-function renderEquity() {
-  const { wins, ties, total } = hand.streets[street];
-  byId('equity-count').textContent = total === 1 ? 'Résultat' : `${total} issues possibles`;
-  byId('player-equity').textContent = percentage.format(wins / total);
-  byId('opponent-equity').textContent = percentage.format((total - wins - ties) / total);
-  byId('equity-fill').style.width = `${(wins / total) * 100}%`;
-}
+function runOpeningDeal(isFirstLoad = false) {
+  busyAnimating = true;
+  setShowcaseMode('holdem');
+  chips.resetPot(engine.state.pot);
+  cardsVisiblePrivacy = true;
+  playerRig.setCards(engine.state.player);
 
-function panelContent() {
-  switch (phase) {
-    case 'decision':
-      return {
-        primary: `Suivre · ${hand.bet}`,
-        secondary: 'Se coucher',
-      };
-    case 'turn':
-      return { primary: 'Voir la river' };
-    case 'river':
-      return { primary: 'Révéler les cartes' };
-    case 'showdown':
-    case 'fold':
-      return {
-        description: `Camille remporte ${phase === 'fold' ? potOnDecision : potAfterCall} jetons.`,
-        primary: 'Analyser la main',
-        secondary: 'Rejouer',
-      };
-    case 'replay':
-      return {
-        label: folded ? 'Si vous aviez suivi' : '',
-        description: replayNotes[street],
-        primary: ['Voir la turn', 'Voir la river', 'Rejouer la main'][street],
-      };
-  }
-}
-
-function renderPanel() {
-  const { label = '', description = '', primary, secondary } = panelContent();
-  const labelNode = byId('panel-label');
-  const descriptionNode = byId('panel-description');
-  labelNode.textContent = label;
-  labelNode.hidden = !label;
-  descriptionNode.textContent = description;
-  descriptionNode.hidden = !description;
-  byId('primary-label').textContent = primary;
-  primaryAction.title = phase === 'decision' ? `Pot après avoir suivi : ${potAfterCall}` : '';
-  primaryAction.disabled = false;
-  secondaryAction.disabled = !secondary;
-  secondaryAction.hidden = !secondary;
-  secondaryAction.textContent = secondary ?? '';
-  resetAction.hidden = phase === 'decision' || Boolean(secondary);
-  byId('timeline').hidden = phase !== 'replay';
-  byId('equity').hidden = phase !== 'replay';
-  if (phase === 'replay') renderEquity();
-  if (description && !reducedMotion.matches) {
-    const body = descriptionNode.parentElement;
-    body.getAnimations().forEach((animation) => animation.cancel());
-    body.animate(
-      [{ opacity: .48, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }],
-      { duration: 300, easing: 'ease-out' },
-    );
-  }
-}
-
-function render() {
-  experience.dataset.mode = phase;
-  renderTable();
-  renderTimeline();
-  renderPanel();
-  positionAward();
-  table.dataset.paid = String(phase === 'showdown' || phase === 'fold');
-  updateSpeechIntro();
-}
-
-function returnToTable() {
-  scrollContainer().scrollBy({ top: experience.getBoundingClientRect().top, behavior: 'instant' });
-  scheduleCamera();
-}
-
-function restart() {
-  phase = 'decision';
-  street = 0;
-  folded = false;
-  byId('deal-status').textContent = '';
-  playSound('cards');
-  render();
-  returnToTable();
-  primaryAction.focus({ preventScroll: true });
-}
-
-speechReplay.addEventListener('click', () => {
-  phase = 'replay';
-  street = 0;
-  render();
-  returnToTable();
-  updateCamera();
-  primaryAction.focus({ preventScroll: true });
-});
-
-primaryAction.addEventListener('click', async () => {
-  if (dealing) return;
-  opening?.abort();
-  switch (phase) {
-    case 'decision':
-      return advanceStreet('turn', 1);
-    case 'turn':
-      return advanceStreet('river', 2);
-    case 'river':
-      playSound('cards');
-      phase = 'showdown';
-      playSound('chips', .46, -.48);
-      break;
-    case 'showdown':
-    case 'fold':
-      playSound('cards');
-      phase = 'replay';
-      street = 0;
-      break;
-    case 'replay':
-      if (street === 2) {
-        restart();
-        return;
-      }
-      playSound('cards');
-      street++;
-      break;
-  }
-  render();
-});
-
-secondaryAction.addEventListener('click', () => {
-  opening?.abort();
-  if (phase !== 'decision') {
-    restart();
+  if (reducedMotion.matches) {
+    cards.syncHandImmediate(engine.state);
+    playerRig.showImmediate(engine.state.player);
+    busyAnimating = false;
+    renderUI();
     return;
   }
-  phase = 'fold';
-  folded = true;
-  playSound('cards');
-  playSound('chips', .38, -.48);
-  render();
-  primaryAction.focus({ preventScroll: true });
+
+  playerRig.resetForDeal();
+  renderUI();
+
+  const startDelay = isFirstLoad ? 180 : 40;
+  setTimeout(() => {
+    room.pulseDealerDeal(0);
+    cards.dealFullOpening(engine.state, {
+      dealerHands,
+      audio,
+      onPlayerCardArrived(idx) {
+        playerRig.catchDealtCard(idx);
+        audio.playPeek();
+      },
+      onComplete() {
+        busyAnimating = false;
+        renderUI();
+      },
+    });
+  }, startDelay);
+}
+
+function startFreshHand() {
+  if (busyAnimating) return;
+  engine.dealNewHand();
+  runOpeningDeal(false);
+}
+
+// --- Event Bindings ---
+btnCall.addEventListener('click', () => handleAction('call'));
+btnRaise.addEventListener('click', () => handleAction('raise'));
+btnFold.addEventListener('click', () => handleAction('fold'));
+btnNewHand.addEventListener('click', startFreshHand);
+
+btnReplay.addEventListener('click', () => {
+  engine.enterReplay();
+  cards.syncHandImmediate(engine.state);
+  playerRig.showImmediate(engine.state.player, {
+    folded: false,
+    winningSet: engine.getWinningCardSet(),
+  });
+  audio.playCardFlip(0);
+  renderUI();
 });
 
-resetAction.addEventListener('click', restart);
-for (const button of streetButtons) {
-  button.addEventListener('click', () => {
-    street = Number(button.dataset.street);
-    playSound('cards');
-    render();
+replaySteps.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    engine.setReplayStreet(Number(btn.dataset.street));
+    cards.syncHandImmediate(engine.state);
+    playerRig.showImmediate(engine.state.player, {
+      folded: false,
+      winningSet: engine.getWinningCardSet(),
+    });
+    audio.playCardFlip(0);
+    renderUI();
   });
-}
+});
 
-async function dealOpeningFlop() {
-  const image = byId('casino-backdrop');
-  if (document.hidden || !image.naturalWidth || reducedMotion.matches || phase !== 'decision' ||
-      dealing || experience.getBoundingClientRect().top < -1 || performance.now() > 2200) return;
-  const controller = new AbortController();
-  const cards = [...byId('board-cards').children].slice(0, 3);
-  opening = controller;
-  for (const card of cards) card.classList.add('awaiting-deal');
-  controller.signal.addEventListener('abort', () => {
-    for (const card of cards) card.classList.remove('awaiting-deal');
-  }, { once: true });
-  try {
-    for (const [index, card] of cards.entries()) {
-      if (controller.signal.aborted) break;
-      const flight = await dealFromDealer(index, .76, controller.signal);
-      card.classList.remove('awaiting-deal');
-      flight.remove();
+peekToggle.addEventListener('click', () => {
+  cardsVisiblePrivacy = !cardsVisiblePrivacy;
+  audio.playPeek();
+  syncPrivacyUI();
+});
+
+soundToggle.addEventListener('click', async () => {
+  const on = await audio.toggle();
+  soundToggle.setAttribute('aria-pressed', String(on));
+  soundToggle.title = on ? 'Couper le son' : 'Activer le son';
+  soundToggle.setAttribute('aria-label', soundToggle.title);
+});
+
+aboutToggle.addEventListener('click', () => aboutDialog.showModal());
+if (location.hash === '#application') aboutDialog.showModal();
+
+phoneButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setActivePhone(btn.dataset.phone);
+    audio.playChipTap(btn.dataset.phone === 'camille' ? -0.4 : btn.dataset.phone === 'marco' ? 0.4 : 0);
+  });
+});
+
+modeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setShowcaseMode(btn.dataset.mode);
+    audio.playCardSlide(0);
+  });
+});
+
+// Pointer parallax + interactive 3D Raycasting for POV held cards & 3D Phones
+window.addEventListener('pointermove', (e) => {
+  pointerX = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerY = (e.clientY / window.innerHeight) * 2 - 1;
+
+  ndcPointer.x = pointerX;
+  ndcPointer.y = -pointerY;
+  raycaster.setFromCamera(ndcPointer, stage.camera);
+
+  if (scrollAct < 0.25) {
+    const hits = raycaster.intersectObjects(playerRig.hitMeshes, false);
+    const hoveredIdx = hits.length > 0 ? hits[0].object.userData.povCardIndex : -1;
+    if (hoveredIdx !== lastHoveredPovCard) {
+      lastHoveredPovCard = hoveredIdx;
+      playerRig.setHoveredCard(hoveredIdx);
+      canvas.classList.toggle('is-hovering', hoveredIdx !== -1);
+      if (hoveredIdx !== -1) audio.playPeek();
     }
-  } finally {
-    for (const card of cards) card.classList.remove('awaiting-deal');
-    opening = undefined;
+  } else if (scrollAct > 0.55 && scrollAct < 1.65) {
+    if (lastHoveredPovCard !== -1) {
+      lastHoveredPovCard = -1;
+      playerRig.setHoveredCard(-1);
+    }
+    const phoneHits = raycaster.intersectObjects(phones.hitMeshes, false);
+    canvas.classList.toggle('is-hovering', phoneHits.length > 0);
+  } else {
+    canvas.classList.remove('is-hovering');
+    if (lastHoveredPovCard !== -1) {
+      lastHoveredPovCard = -1;
+      playerRig.setHoveredCard(-1);
+    }
   }
+}, { passive: true });
+
+canvas.addEventListener('pointerdown', (e) => {
+  ndcPointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  ndcPointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndcPointer, stage.camera);
+
+  if (scrollAct < 0.25) {
+    const hits = raycaster.intersectObjects(playerRig.hitMeshes, false);
+    if (hits.length > 0) {
+      cardsVisiblePrivacy = !cardsVisiblePrivacy;
+      audio.playPeek();
+      syncPrivacyUI();
+    }
+  } else if (scrollAct > 0.55 && scrollAct < 1.65) {
+    const hits = raycaster.intersectObjects(phones.hitMeshes, false);
+    if (hits.length > 0 && hits[0].object.userData.phoneKind) {
+      setActivePhone(hits[0].object.userData.phoneKind);
+      audio.playChipTap(0);
+    }
+  }
+});
+
+window.addEventListener('scroll', () => {
+  scrollAct = computeScrollAct();
+  updateNavForAct(scrollAct);
+  audio.setScrollAmbience(Math.min(1, scrollAct / 2));
+  room.setGameMood({ phase: engine.state.phase, winner: engine.state.winner, scrollProgress: scrollAct });
+}, { passive: true });
+
+window.addEventListener('resize', () => {
+  stage.resize();
+  scrollAct = computeScrollAct();
+  updateNavForAct(scrollAct);
+}, { passive: true });
+
+// --- Project 3D Table Anchors into Screen-Space HUD Pills ---
+function updateWorldHud() {
+  const hudFade = Math.max(0, 1 - scrollAct / 0.45);
+  worldHud.style.opacity = String(hudFade);
+  worldHud.style.visibility = hudFade > 0.02 ? 'visible' : 'hidden';
+  if (hudFade <= 0.02) return;
+
+  const pC = stage.projectToScreen(ANCHOR_CAMILLE);
+  const pM = stage.projectToScreen(ANCHOR_MARCO);
+  const pP = stage.projectToScreen(ANCHOR_POT);
+
+  pillCamille.style.transform = `translate3d(${pC.x}px, ${pC.y}px, 0) translate(-50%, -50%)`;
+  pillMarco.style.transform = `translate3d(${pM.x}px, ${pM.y}px, 0) translate(-50%, -50%)`;
+  pillPot.style.transform = `translate3d(${pP.x}px, ${pP.y}px, 0) translate(-50%, -50%)`;
+
+  pillMarco.hidden = window.innerWidth < 520;
 }
 
-render();
-const backdrop = byId('casino-backdrop');
-const startOpening = () => requestAnimationFrame(dealOpeningFlop);
-if (backdrop.complete) startOpening();
-else backdrop.addEventListener('load', startOpening, { once: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) opening?.abort(); });
+// --- Opening Choreography & Main Render Loop ---
+scrollAct = computeScrollAct();
+updateNavForAct(scrollAct);
+runOpeningDeal(true);
+
+let lastTime = performance.now();
+let rafId = 0;
+
+function tick(now) {
+  if (document.hidden) {
+    rafId = 0;
+    return;
+  }
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const elapsed = now / 1000;
+
+  stage.update(elapsed, dt, scrollAct, pointerX, pointerY, reducedMotion.matches);
+  room.update(elapsed, dt, pointerX, scrollAct);
+  dealerHands.update(dt, elapsed);
+  cards.update(dt, elapsed, scrollAct);
+  playerRig.update(dt, elapsed, pointerX, pointerY, scrollAct, stage.camera.aspect);
+  chips.update(dt);
+  phones.update(elapsed, dt, scrollAct);
+  updateWorldHud();
+
+  stage.renderer.render(stage.scene, stage.camera);
+  rafId = requestAnimationFrame(tick);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !rafId) {
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+});
+
+rafId = requestAnimationFrame(tick);
