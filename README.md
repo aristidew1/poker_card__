@@ -63,6 +63,12 @@ Pour lancer la cible Web localement :
 flutter run -d chrome
 ```
 
+Pour prévisualiser localement la vitrine 3D (`demo/`) et le client `/app/` avec le même routage qu'en production :
+
+```sh
+node scripts/dev-preview.mjs
+```
+
 Les téléphones doivent être connectés au même réseau local. Sur le Host,
 choisir **Créer une partie** ; sur les autres appareils, scanner le QR code ou
 saisir le code sous la forme `192.168.1.42:8765/A7F4`.
@@ -123,12 +129,19 @@ le client dans `build/web`. La publication assemble le client et `demo/` dans
 `/srv/aris-poker/releases/`, puis bascule atomiquement le lien `current`.
 La précédente version est conservée via le lien `previous`.
 
-Après modification de la main de démonstration, régénérer les données avec
-le moteur Hold’em de l’application.
+La vitrine 3D propose un duel de Texas Hold’em avec blindes tournantes et tapis
+reportés entre les mains. La logique du jeu et les calculs d’équité résident
+dans `demo-app/src/lib/game-engine.js`.
+
+Pour reconstruire la vitrine à partir des sources, lancer depuis la racine :
 
 ```sh
-/tmp/flutter-3.44.8/bin/dart scripts/generate_demo_hand.dart > demo/hand-data.js
+npm ci --prefix demo-app
+npm run build --prefix demo-app
 ```
+
+Le résultat est écrit dans `demo/`, que le serveur de prévisualisation et le
+script de déploiement utilisent directement.
 
 Configuration initiale de Caddy :
 

@@ -21,7 +21,22 @@ for file in index.html flutter_bootstrap.js main.dart.js manifest.json favicon.s
   fi
 done
 
-for file in index.html poker.css poker.js scene3d.js table3d.js characters3d.js dealer-hands3d.js player-rig3d.js cards3d.js chips3d.js phones3d.js game-engine.js audio-engine.js vendor/three.module.js vendor/three.core.js assets/dealer.webp assets/dealer-hand-left.webp assets/dealer-hand-right.webp assets/guest-camille.webp assets/guest-marco.webp assets/player-back.webp assets/pov-hands-back.webp assets/pov-hands-thumbs.webp assets/speakeasy-bg.webp; do
+demo_files=(
+  index.html assets/speakeasy-bg.webp
+  fonts/dm-sans.woff2 fonts/instrument-serif.woff2 fonts/instrument-serif-italic.woff2
+  models/dealer.glb models/camille.glb models/marco.glb models/player.glb
+  models/anim-f-idle.glb models/anim-m-idle.glb
+)
+
+mapfile -t bundles < <(grep -oE '/demo/bundle/[[:alnum:]_.-]+' "$demo_dir/index.html" | sort -u)
+if (( ${#bundles[@]} == 0 )); then
+  printf 'Missing compiled demo bundles in %s/index.html\n' "$demo_dir" >&2
+  exit 1
+fi
+for bundle in "${bundles[@]}"; do
+  demo_files+=("${bundle#/demo/}")
+done
+for file in "${demo_files[@]}"; do
   if [[ ! -s "$demo_dir/$file" ]]; then
     printf 'Missing demo file: %s\n' "$file" >&2
     exit 1
