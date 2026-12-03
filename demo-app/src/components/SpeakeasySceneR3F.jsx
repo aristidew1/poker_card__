@@ -65,9 +65,6 @@ const PHONE_CAMERA_NUDGES = {
   marco: { pos: new THREE.Vector3(0.32, -0.08, -0.16), look: new THREE.Vector3(0.34, 0.0, -0.04) },
 };
 
-const ANCHOR_CAMILLE = new THREE.Vector3(-1.04, 0.24, -0.58);
-const ANCHOR_MARCO = new THREE.Vector3(1.04, 0.24, -0.58);
-
 function smooth01(t) {
   const c = Math.max(0, Math.min(1, t));
   return c * c * (3 - 2 * c);
@@ -140,7 +137,11 @@ export function SpeakeasySceneR3F({
   reducedMotion,
   onReady,
 }) {
-  const { gl, scene, camera, size } = useThree();
+  const { gl, scene, camera, size, setDpr } = useThree();
+  const isPhonePortrait = size.width <= 720 && size.height >= size.width;
+  useEffect(() => {
+    setDpr(isPhonePortrait ? [1, 1.5] : [1, 2]);
+  }, [isPhonePortrait, setDpr]);
   const longSleeveAvatar = useGLTF('/demo/models/dealer.glb').scene;
   const mainSpotRef = useRef();
   const spotTarget = useMemo(() => {
@@ -230,13 +231,12 @@ export function SpeakeasySceneR3F({
     const aspect = size.width / Math.max(1, size.height);
     const isPortrait = aspect < 0.85;
 
-    const act2Weight = Math.max(0, 1 - Math.abs(scrollAct - 1.0) / 0.55);
+    const act2Weight = smooth01(1 - Math.abs(scrollAct - 1.0) / 0.55);
     if (act2Weight > 0.01) {
       const nudge = PHONE_CAMERA_NUDGES[activePhoneRef.current];
       if (nudge) {
-        const w = smooth01(act2Weight);
-        tmpPos.addScaledVector(nudge.pos, w);
-        tmpLook.addScaledVector(nudge.look, w);
+        tmpPos.addScaledVector(nudge.pos, act2Weight);
+        tmpLook.addScaledVector(nudge.look, act2Weight);
       }
     }
 
@@ -253,7 +253,14 @@ export function SpeakeasySceneR3F({
     }
 
     const nearTable = 1 - smooth01(scrollAct / 0.55);
-    if (isPortrait) tmpLook.y -= nearTable * 0.105;
+    const shortPortrait = isPortrait ? 1 - smooth01((size.height - 555) / 280) : 0;
+    if (isPhonePortrait) {
+      const phoneAnchor = systems.phones.anchorByKind[activePhoneRef.current];
+      tmpLook.x = THREE.MathUtils.lerp(tmpLook.x, phoneAnchor.x, act2Weight);
+      const showcaseWeight = smooth01((scrollAct - 0.55) / 0.45) * (1 - smooth01((scrollAct - 2) / 0.65));
+      tmpLook.y -= showcaseWeight * (0.13 + shortPortrait * 0.34) + nearTable * 0.14;
+    }
+    if (isPortrait) tmpLook.y -= nearTable * (0.105 + 0.35 * shortPortrait);
     const midWidth = smooth01((1.65 - aspect) / 0.60) * (1 - smooth01((0.93 - aspect) / 0.24));
     tmpPos.z += nearTable * midWidth * 0.64;
     fov += nearTable * midWidth * 9.0;
@@ -290,15 +297,17 @@ export function SpeakeasySceneR3F({
       camera.updateProjectionMatrix();
     }
     camera.lookAt(currentLook);
+    camera.updateMatrixWorld();
 
     // 2. Update 3D cards, chips, phones, south chair visibility & POV 3D skeletal hands
     if (systems.table.southChair) {
       systems.table.southChair.visible = scrollAct > 0.22;
     }
     const wide = smooth01((aspect - 1.10) / 0.44);
-    const pocketDepth = THREE.MathUtils.lerp(0.43, 0.67, smooth01((aspect - 0.50) / 0.42)) - wide * 0.145;
+    const pocketDepth = THREE.MathUtils.lerp(0.43, 0.67, smooth01((aspect - 0.50) / 0.42)) -
+      wide * 0.145 - 0.055 - shortPortrait * 0.20;
     const pocketCenter = THREE.MathUtils.lerp(-0.15, -0.2475, smooth01((aspect - 0.47) / 0.42));
-    const pocketLift = THREE.MathUtils.lerp(0.138, 0.116, smooth01((aspect - 0.47) / 0.36));
+    const pocketLift = THREE.MathUtils.lerp(0.151, 0.13, smooth01((aspect - 0.47) / 0.36));
     systems.cards.setPocketPosition(pocketCenter, pocketDepth, pocketLift);
     systems.cards.update(dt, elapsed, scrollAct, reducedMotion);
     systems.chips.update(dt);
@@ -307,12 +316,11 @@ export function SpeakeasySceneR3F({
 
     // 3. Project 3D HUD badges cleanly to screen coordinates with zero React state re-render churn
     const hudEl = hudDomRefs.worldHud?.current;
-    if (hudEl) {
+    if (hudEl && !isPhonePortrait) {
       const hudFade = Math.max(0, 1 - scrollAct / 0.45);
       hudEl.style.opacity = String(hudFade);
       hudEl.style.visibility = hudFade > 0.02 ? 'visible' : 'hidden';
       if (hudFade > 0.02) {
-        const isMobile = size.width <= 720;
         const project = (worldPos) => {
           projVec.copy(worldPos).project(camera);
           return {
@@ -320,26 +328,17 @@ export function SpeakeasySceneR3F({
             y: (-projVec.y * 0.5 + 0.5) * size.height,
           };
         };
-        if (hudDomRefs.pillCamille?.current) {
-          hudDomRefs.pillCamille.current.hidden = isMobile;
-          if (!isMobile) {
-            const pC = project(ANCHOR_CAMILLE);
-          pC.x = THREE.MathUtils.clamp(pC.x, 100, size.width - 100);
-            hudDomRefs.pillCamille.current.style.transform = `translate3d(${pC.x}px, ${pC.y}px, 0) translate(-50%, -50%)`;
-          }
+        const camillePill = hudDomRefs.pillCamille.current;
+        if (camillePill) {
+          const position = project(systems.chips.opponentAnchor);
+          const x = THREE.MathUtils.clamp(position.x, 54, size.width - 54);
+          camillePill.style.transform = `translate3d(${x}px, ${position.y}px, 0) translate(-50%, -50%)`;
         }
-        if (hudDomRefs.pillMarco?.current) {
-          hudDomRefs.pillMarco.current.hidden = isMobile;
-          if (!isMobile) {
-            const pM = project(ANCHOR_MARCO);
-          pM.x = THREE.MathUtils.clamp(pM.x, 80, size.width - 80);
-            hudDomRefs.pillMarco.current.style.transform = `translate3d(${pM.x}px, ${pM.y}px, 0) translate(-50%, -50%)`;
-          }
-        }
-        if (hudDomRefs.pillPot?.current) {
+        const potPill = hudDomRefs.pillPot.current;
+        if (potPill) {
           const pP = project(systems.chips.potAnchor);
           pP.x = THREE.MathUtils.clamp(pP.x, 70, Math.max(70, size.width - 70));
-          hudDomRefs.pillPot.current.style.transform = `translate3d(${pP.x}px, ${pP.y}px, 0) translate(-50%, -50%)`;
+          potPill.style.transform = `translate3d(${pP.x}px, ${pP.y}px, 0) translate(-50%, -50%)`;
         }
       }
     }

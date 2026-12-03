@@ -35,7 +35,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function getContactShadowTexture() {
+export function getContactShadowTexture() {
   if (cachedShadowTex) return cachedShadowTex;
   const c = document.createElement('canvas');
   c.width = 128;
@@ -127,8 +127,8 @@ function drawCourtEmblem(ctx, w, h, rank, suitMark, ink) {
   ctx.restore();
 }
 
-export function getCardFaceTexture(code, fourCorners = false) {
-  const key = fourCorners ? code + '_private' : code;
+export function getCardFaceTexture(code, privateCard = false) {
+  const key = privateCard ? code + '_private' : code;
   if (faceTextureCache.has(key)) return faceTextureCache.get(key);
 
   const w = 512;
@@ -147,30 +147,26 @@ export function getCardFaceTexture(code, fourCorners = false) {
   // Deep saturated crimson & jet obsidian for razor-sharp readability at grazing angles
   const ink = suit.red ? '#9e1322' : '#0f1311';
 
-  const drawCorner = (flipped, opposite = false) => {
+  const drawCorner = (flipped) => {
     ctx.save();
     if (flipped) {
       ctx.translate(w, h);
       ctx.rotate(Math.PI);
     }
     ctx.fillStyle = ink;
-    ctx.font = `700 ${rankText === '10' ? 76 : 90}px "DM Sans", Georgia, serif`;
+    const rankSize = (rankText === '10' ? 76 : 90) + (privateCard ? 14 : 0);
+    ctx.font = `700 ${rankSize}px "DM Sans", Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    const x = opposite ? w - 64 : 64;
+    const x = privateCard ? 78 : 64;
     ctx.fillText(rankText, x, 30);
 
-    ctx.font = '400 58px Georgia, serif';
-    ctx.fillText(suit.mark, x, 116);
+    ctx.font = `400 ${privateCard ? 70 : 58}px Georgia, serif`;
+    ctx.fillText(suit.mark, x, privateCard ? 130 : 116);
     ctx.restore();
   };
   drawCorner(false);
   drawCorner(true);
-  if (fourCorners) {
-    drawCorner(false, true);
-    drawCorner(true, true);
-  }
-
   if (rankChar === 'A') {
     ctx.save();
     ctx.translate(w / 2, h / 2);
@@ -448,6 +444,14 @@ export function createRigidCard(code, { width = CARD_W, height = CARD_H, isTarot
     clearcoat: 0.42,
     clearcoatRoughness: 0.24,
   });
+  if (flexible) {
+    faceMat.roughness = 0.62;
+    faceMat.clearcoat = 0.12;
+    faceMat.specularIntensity = 0.45;
+    faceMat.emissive.set(0xffffff);
+    faceMat.emissiveMap = faceTex;
+    faceMat.emissiveIntensity = 0;
+  }
   const backMat = new THREE.MeshPhysicalMaterial({
     map: backTex,
     roughness: 0.36,
@@ -500,6 +504,7 @@ export function createRigidCard(code, { width = CARD_W, height = CARD_H, isTarot
     setCode(newCode) {
       this.code = newCode;
       faceMat.map = getCardFaceTexture(newCode, flexible);
+      if (flexible) faceMat.emissiveMap = faceMat.map;
       faceMat.needsUpdate = true;
     },
     setWinning(active) {
@@ -548,9 +553,10 @@ export function buildCardsSystem(deck) {
   const flatCardVertices = playerTableCards.map(({ mesh }) => mesh.geometry.attributes.position.array.slice());
   let peekRequested = false;
   let peekAmount = 0;
+  let peekBend = 0;
   let lastBend = 0;
   let liftHeight = 0.116;
-  const nearCorner = new THREE.Vector3();
+  const contactNormal = new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
 
   function cornerLift(x, z, index, amount) {
@@ -580,12 +586,20 @@ export function buildCardsSystem(deck) {
   }
 
   function getPeekContact(target, index, finger = 'thumb') {
+    const card = playerTableCards[index].group;
+    // Sample the same curved surface as the mesh so the pads straddle its edge.
     const guard = finger === 'guard';
-    const x = guard ? 0.065 : finger === 'index' ? 0.060 : 0.070;
-    const z = guard ? 0.044 : CARD_H / 2 - (finger === 'index' ? 0.016 : 0.010);
-    const lift = cornerLift(x, z, index, peekAmount);
-    nearCorner.set(x, (guard ? -0.009 : finger === 'index' ? -0.006 : 0.004) - lift, z - lift * 0.43);
-    return playerTableCards[index].group.localToWorld(target.copy(nearCorner));
+    const x = guard ? CARD_W / 2 - 0.003 : -0.052;
+    const z = guard ? 0.062 : CARD_H / 2 - 0.012;
+    const lift = cornerLift(x, z, index, peekBend);
+    const dx = (cornerLift(x + 0.001, z, index, peekBend) - lift) * 1000;
+    const dz = (cornerLift(x, z + 0.001, index, peekBend) - lift) * 1000;
+    contactNormal.set(dx, 1 - 0.43 * dz, dz).normalize();
+    const padOffset = finger === 'thumb' ? 0.008 : guard ? -0.004 : -0.008;
+    target.set(x, -lift, z - lift * 0.43).addScaledVector(contactNormal, padOffset);
+    card.localToWorld(target);
+    target.y = Math.max(0.008, target.y);
+    return target;
   }
 
   function hitTestHole(ndc, camera) {
@@ -700,6 +714,7 @@ export function buildCardsSystem(deck) {
     playerFolded = false;
     peekRequested = false;
     peekAmount = 0;
+    peekBend = 0;
     bendHoleCards(0);
     playerCardArrived.fill(false);
     boardSlots.forEach(({ card }) => { card.group.visible = false; card.setWinning(false); });
@@ -844,7 +859,9 @@ export function buildCardsSystem(deck) {
     const peekTarget = Number(peekRequested && !playerRevealed && !playerFolded && scrollAct < 0.25 && showcaseMode === 'holdem');
     peekAmount = reducedMotion ? peekTarget : THREE.MathUtils.damp(peekAmount, peekTarget, peekTarget ? 14 : 19, dt);
     if (Math.abs(peekAmount - peekTarget) < 0.002) peekAmount = peekTarget;
-    bendHoleCards(peekAmount);
+    // Let the fingertips close on the edge before the paper flexes.
+    peekBend = THREE.MathUtils.smoothstep(peekAmount, 0.55, 0.99);
+    bendHoleCards(peekBend);
     const playerFlip = Number(playerRevealed);
     playerFlipProgress = reducedMotion ? playerFlip :
       THREE.MathUtils.damp(playerFlipProgress, playerFlip, 9, dt);
@@ -856,11 +873,12 @@ export function buildCardsSystem(deck) {
         c.group.position.set(rest.pos.x, rest.pos.y, playerFolded ? rest.pos.z - 0.22 : rest.pos.z);
         c.group.position.y += Math.sin(Math.PI * playerFlipProgress) * 0.066;
         c.group.rotation.set(0, rest.rotY, Math.PI * (1 - playerFlipProgress), 'YXZ');
+        c.faceMat.emissiveIntensity = 0.3 * peekBend;
         const faceUp = playerFlipProgress > 0.5;
-        c.ao.position.set(0, faceUp ? -0.0035 : 0.0035, -0.021 * peekAmount);
+        c.ao.position.set(0, faceUp ? -0.0035 : 0.0035, -0.021 * peekBend);
         c.ao.rotation.z = faceUp ? 0 : Math.PI;
-        c.ao.scale.set(1 + 0.12 * peekAmount, 1 + 0.05 * peekAmount, 1);
-        c.aoMat.opacity = 0.68 - 0.24 * peekAmount;
+        c.ao.scale.set(1 + 0.12 * peekBend, 1 + 0.05 * peekBend, 1);
+        c.aoMat.opacity = 0.68 - 0.24 * peekBend;
       }
     });
 

@@ -9,10 +9,16 @@
 		-Server
 	}
 
-	redir /app /app/ 308
-	rewrite /app/ /app/index.html
-	try_files {path} /index.html
-	file_server
+	handle /online/ws {
+		reverse_proxy 127.0.0.1:8766
+	}
+
+	handle {
+		redir /app /app/ 308
+		rewrite /app/ /app/index.html
+		try_files {path} /index.html
+		file_server
+	}
 }
 
 poker.aristidew.com {

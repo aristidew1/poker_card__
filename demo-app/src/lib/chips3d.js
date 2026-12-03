@@ -308,6 +308,7 @@ export function buildChipsSystem() {
 
   return {
     group,
+    opponentAnchor: anchors.opponent.clone().setY(0.19),
     potAnchor: anchors.pot.clone().setY(0.13),
     resetHand,
     motionFor(side) {

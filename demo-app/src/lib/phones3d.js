@@ -311,6 +311,7 @@ export function buildPhonesSystem() {
   return {
     group,
     hitMeshes: phones.flatMap((p) => p.hitTargets),
+    anchorByKind: Object.fromEntries(phones.map(({ kind, basePos }) => [kind, basePos])),
     previewUrls,
     setActivePhone,
     update,

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { SpeakeasySceneR3F } from './components/SpeakeasySceneR3F.jsx';
-import { PokerGameEngine, SUIT_INFO, cardRankDisplay, describeHandWithDraws } from './lib/game-engine.js';
+import { PokerGameEngine, SUIT_INFO, cardLabelFr, cardRankDisplay, describeHandWithDraws } from './lib/game-engine.js';
 import { SpeakeasyAudio } from './lib/audio-engine.js';
 
 const pctFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
@@ -36,8 +36,10 @@ export default function App() {
 
   const worldHudRef = useRef(null);
   const pillCamilleRef = useRef(null);
-  const pillMarcoRef = useRef(null);
   const pillPotRef = useRef(null);
+  const stageRef = useRef(null);
+  const scrollTrackRef = useRef(null);
+  const decisionRef = useRef(null);
   const progressBarRef = useRef(null);
   const aboutDialogRef = useRef(null);
 
@@ -45,7 +47,6 @@ export default function App() {
     () => ({
       worldHud: worldHudRef,
       pillCamille: pillCamilleRef,
-      pillMarco: pillMarcoRef,
       pillPot: pillPotRef,
     }),
     [],
@@ -57,7 +58,6 @@ export default function App() {
 
   const [activeActIndex, setActiveActIndex] = useState(0);
   const [showReturnPill, setShowReturnPill] = useState(false);
-  const [whisperFaded, setWhisperFaded] = useState(false);
   const [cardsPeeking, setCardsPeeking] = useState(false);
   const [chipTotals, setChipTotals] = useState(() => engine.getChipTotals());
   const [busyAnimating, setBusyAnimating] = useState(true);
@@ -88,7 +88,8 @@ export default function App() {
   }, [setPeek]);
 
   const startPeek = useCallback((input) => {
-    if (busyAnimating || engine.state.phase === 'showdown' || (engine.state.folded && engine.state.phase !== 'replay') || !sceneApiRef.current) return false;
+    if (busyAnimating || scrollActRef.current >= 0.25 || engine.state.phase === 'showdown' ||
+      (engine.state.folded && engine.state.phase !== 'replay') || !sceneApiRef.current) return false;
     if (peekInputRef.current === input) return false;
     if (peekInputRef.current !== null) finishPeek();
     peekInputRef.current = input;
@@ -228,13 +229,23 @@ export default function App() {
 
   // Scroll & Pointer Listeners
   useEffect(() => {
+    const scrollTrack = scrollTrackRef.current;
+    const acts = Array.from(scrollTrack.children);
+    let actTops;
+    const measureActs = () => {
+      actTops = acts.map((act) => act.offsetTop);
+      computeScroll();
+    };
+
     const computeScroll = () => {
-      const vh = Math.max(1, window.innerHeight);
-      const actFloat = Math.max(0, Math.min(3, window.scrollY / vh));
+      const last = actTops.length - 1;
+      const next = actTops.findIndex((top) => top > window.scrollY);
+      const actFloat = next < 0 ? last : next === 0 ? 0 :
+        next - 1 + (window.scrollY - actTops[next - 1]) / (actTops[next] - actTops[next - 1]);
       scrollActRef.current = actFloat;
       if (actFloat >= 0.25) finishPeek();
       if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleX(${actFloat / 3})`;
+        progressBarRef.current.style.transform = `scaleX(${actFloat / last})`;
       }
       setShowReturnPill(actFloat >= 0.72 && actFloat <= 2.55);
       setActiveActIndex(Math.max(0, Math.min(3, Math.round(actFloat))));
@@ -261,8 +272,10 @@ export default function App() {
 
     const ndc = new THREE.Vector2();
     const onPointerMove = (e) => {
-      const px = (e.clientX / window.innerWidth) * 2 - 1;
-      const py = (e.clientY / window.innerHeight) * 2 - 1;
+      if (e.pointerType === 'touch') return;
+      const stage = stageRef.current.getBoundingClientRect();
+      const px = ((e.clientX - stage.left) / stage.width) * 2 - 1;
+      const py = ((e.clientY - stage.top) / stage.height) * 2 - 1;
       pointerRef.current.x = px;
       pointerRef.current.y = py;
 
@@ -278,20 +291,21 @@ export default function App() {
     const releasePointer = (event) => finishPeek(event.pointerId);
     const releaseAll = () => finishPeek();
     const handleVisibility = () => { if (document.hidden) finishPeek(); };
-    computeScroll();
+    measureActs();
+    const actObserver = new ResizeObserver(measureActs);
+    acts.forEach((act) => actObserver.observe(act));
     window.addEventListener('pointerup', releasePointer);
     window.addEventListener('pointercancel', releasePointer);
     window.addEventListener('blur', releaseAll);
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('scroll', computeScroll, { passive: true });
-    window.addEventListener('resize', computeScroll, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     if (window.location.hash === '#application' && aboutDialogRef.current) {
       aboutDialogRef.current.showModal();
     }
     return () => {
       window.removeEventListener('scroll', computeScroll);
-      window.removeEventListener('resize', computeScroll);
+      actObserver.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', releasePointer);
       window.removeEventListener('pointercancel', releasePointer);
@@ -329,9 +343,10 @@ export default function App() {
     (e) => {
       const api = sceneApiRef.current;
       if (!api) return;
+      const stage = e.currentTarget.getBoundingClientRect();
       const ndc = new THREE.Vector2(
-        (e.clientX / window.innerWidth) * 2 - 1,
-        -(e.clientY / window.innerHeight) * 2 + 1,
+        ((e.clientX - stage.left) / stage.width) * 2 - 1,
+        -((e.clientY - stage.top) / stage.height) * 2 + 1,
       );
       const act = scrollActRef.current;
       if (act < 0.25) {
@@ -355,7 +370,6 @@ export default function App() {
     animationLock.current = true;
     setBusyAnimating(true);
     finishPeek();
-    setWhisperFaded(true);
     refreshUI();
     void playSteps(api, steps);
   }, [engine, finishPeek, playSteps, refreshUI]);
@@ -429,6 +443,8 @@ export default function App() {
   const oppWon = st.winner === 'opponent' && (st.phase === 'showdown' || st.phase === 'fold');
   const isFinished = !busyAnimating && ['showdown', 'fold', 'opponent-fold'].includes(st.phase);
   const isReplay = st.phase === 'replay';
+  const streetLabel = isFinished && st.phase === 'showdown' ? 'Abattage' : streetName(activeStreet);
+  const hideBadgeInPortrait = st.phase === 'decision' && (busyAnimating || activeStreet < 0);
 
   let badgeText = busyAnimating ? 'Main en cours' : readout.label;
   let badgeClass = 'hand-badge';
@@ -438,7 +454,6 @@ export default function App() {
     else if (readout.tone === 'draw') badgeClass += ' is-draw';
     else if (readout.tone === 'neutral') badgeClass += ' is-neutral';
   } else if (st.phase === 'replay') {
-    badgeText = `${STREET_NAMES[activeStreet]} · ${readout.label}`;
     if (readout.tone === 'draw') badgeClass += ' is-draw';
     else if (readout.tone === 'neutral') badgeClass += ' is-neutral';
   } else if (st.winner === 'opponent') {
@@ -469,12 +484,17 @@ export default function App() {
   const youPct = eq ? (eq.wins + eq.ties / 2) / eq.total : 0.5;
   const oppPct = 1 - youPct;
 
+  function focusGameControls() {
+    window.scrollTo({ top: 0 });
+    decisionRef.current?.focus({ preventScroll: true });
+  }
+
   return (
     <>
-      <a className="skip-link" href="#decision">Aller aux actions de jeu</a>
+      <button type="button" className="skip-link" onClick={focusGameControls}>Aller aux actions de jeu</button>
 
       {/* Fixed Fullscreen React Three Fiber 3D Speakeasy Stage */}
-      <div className="stage-shell" id="salon" aria-hidden="true" onPointerDown={handleCanvasPointerDown}
+      <div className="stage-shell" id="salon" ref={stageRef} aria-hidden="true" onPointerDown={handleCanvasPointerDown}
         onLostPointerCapture={(event) => finishPeek(event.pointerId)}>
         <Canvas
           id="stage-canvas"
@@ -506,7 +526,7 @@ export default function App() {
       </div>
 
       {/* Fixed Editorial Top Navigation */}
-      <header className="site-header">
+      <header className={`site-header${activeActIndex === 0 ? ' at-table' : ''}`}>
         <h1 className="brand">
           <a href="#experience">
             <span className="brand-mark" aria-hidden="true">♠</span>
@@ -555,27 +575,22 @@ export default function App() {
             <span className="serif-i" aria-hidden="true">i</span>
           </button>
           <a className="btn-outline" href="/app/" id="open-app-top">
-            <span>Ouvrir l’app</span>
+            <span>Jouer en ligne</span>
             <span aria-hidden="true">↗</span>
           </a>
         </div>
       </header>
 
-      {/* 3D-Projected World HUD Pills */}
-      <div className="world-hud" id="world-hud" ref={worldHudRef} aria-hidden="true">
+      {/* Stack and pot positions follow the 3D table. */}
+      <div className="world-hud" id="world-hud" ref={worldHudRef}>
         <div className={`seat-pill${oppWon ? ' is-winner' : ''}`} id="pill-camille" ref={pillCamilleRef}>
-          <span className="seat-dot seat-dot-camille">C</span>
           <span className="seat-name">Camille</span>
-          <span className="seat-status" id="camille-status">{st.camilleStatus}</span>
-        </div>
-        <div className="seat-pill seat-pill-muted" id="pill-marco" ref={pillMarcoRef}>
-          <span className="seat-dot seat-dot-marco">M</span>
-          <span className="seat-name">Marco</span>
-          <span className="seat-status" id="marco-status">Observe</span>
+          <strong className="seat-stack" id="camille-stack">{chipTotals.opponent}</strong>
+          <span className="sr-only">jetons</span>
         </div>
         <div className="pot-pill" id="pill-pot" ref={pillPotRef}>
           <span className="street-tag" id="street-tag">
-            {isFinished && st.phase === 'showdown' ? 'Abattage' : streetName(activeStreet)}
+            {streetLabel}
           </span>
           <span className="pot-sep" aria-hidden="true" />
           <span className="pot-meta">
@@ -585,35 +600,35 @@ export default function App() {
       </div>
 
       {/* 4-Act Scrollable Narrative */}
-      <main className="scroll-track" id="main">
+      <main className="scroll-track" id="main" ref={scrollTrackRef}>
         {/* ACT I */}
         <section className="act act-table" id="experience" aria-label="Votre place à la table">
-          <div className="act-table-top">
-            <div className="mobile-seats-bar" aria-label="Adversaires à la table">
-              <div className={`mobile-seat${oppWon ? ' is-winner' : ''}`} id="mobile-seat-camille">
-                <span className="seat-dot seat-dot-camille">C</span>
-                <span className="seat-name">Camille</span>
-                <span className="seat-status" id="mobile-camille-status">{st.camilleStatus}</span>
-              </div>
-              <div className="mobile-seat mobile-seat-muted">
-                <span className="seat-dot seat-dot-marco">M</span>
-                <span className="seat-name">Marco</span>
-                <span className="seat-status" id="mobile-marco-status">Observe</span>
-              </div>
-            </div>
-            <div className={`hero-whisper${whisperFaded ? ' is-faded' : ''}`} id="hero-whisper">
-              <span className="eyebrow">Croupier local · Wi-Fi sans Internet</span>
-              <p className="whisper-sub">Maintenez vos cartes pour les consulter, puis jouez la main.</p>
-            </div>
-          </div>
-
           <div className="table-dock-wrap">
-            <div className="decision-dock" id="decision" role="region" aria-label="Contrôles de votre main">
+            <div className="decision-dock" id="decision" ref={decisionRef} tabIndex={-1} role="region" aria-label="Contrôles de votre main">
+              <div className="portrait-table-status">
+                <span className="street-tag">{streetLabel}</span>
+                <span>Pot <strong>{chipTotals.pot}</strong></span>
+                <span>Camille <strong>{chipTotals.opponent}</strong></span>
+              </div>
+              {visibleBoard.length > 0 && (
+                <ul className="portrait-board" aria-label="Cartes communes">
+                  {visibleBoard.map((code) => (
+                    <li key={code} className={SUIT_INFO[code[1]].red ? 'is-red' : undefined}>
+                      <span aria-hidden="true">{cardRankDisplay(code)}{SUIT_INFO[code[1]].mark}</span>
+                      <span className="sr-only">{cardLabelFr(code)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="dock-status-row">
                 <div className="player-hand-readout">
-                  <span className={badgeClass} id="player-hand-badge">{badgeText}</span>
+                  <span className={`${badgeClass}${hideBadgeInPortrait ? ' portrait-redundant' : ''}`} id="player-hand-badge">
+                    <span>
+                      {isReplay && <span className="portrait-redundant">{streetLabel} · </span>}
+                      {badgeText}
+                    </span>
+                  </span>
                   <span className="stack-label">Vous <strong id="player-stack">{chipTotals.player}</strong></span>
-                  <span className="stack-label">Camille <strong id="camille-stack">{chipTotals.opponent}</strong></span>
                 </div>
                 <button
                   type="button"
@@ -631,23 +646,32 @@ export default function App() {
                   onClick={activatePeek}
                 >
                   <span className="peek-dot" aria-hidden="true" />
-                  <span id="peek-label">Voir mes cartes</span>
+                  <span className="peek-copy">
+                    <span id="peek-label">Voir mes cartes</span>
+                    {cardsPeeking && (
+                      <span className="peek-ranks" aria-hidden="true">
+                        {st.player.map((code) => (
+                          <span key={code} className={SUIT_INFO[code[1]].red ? 'is-red' : undefined}>
+                            {cardRankDisplay(code)}{SUIT_INFO[code[1]].mark}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
                 </button>
-                <output className="peek-readout" aria-live="polite">
-                  {cardsPeeking && st.player.map((code) => (
-                    <span key={code} className={SUIT_INFO[code[1]].red ? 'is-red' : undefined}>
-                      {cardRankDisplay(code)}{SUIT_INFO[code[1]].mark}
-                    </span>
-                  ))}
+                <output className="sr-only" aria-live="polite">
+                  {cardsPeeking && st.player.map(cardLabelFr).join(', ')}
                 </output>
               </div>
 
               {!isFinished && !isReplay && (
                 <p className="street-context" id="street-context">
-                  {dealingStreet !== null
-                    ? `${streetName(dealingStreet)} en cours`
-                    : busyAnimating ? 'Jetons en mouvement…'
-                      : `${streetName(activeStreet)} · ${st.button === 'player' ? 'Votre bouton' : 'Bouton Camille'} · Blindes 5/10 · ${st.camilleStatus}`}
+                  {dealingStreet !== null ? `${streetName(dealingStreet)} en cours` : busyAnimating ? 'Jetons en mouvement…' : (
+                    <>
+                      <span className="portrait-redundant">{streetName(activeStreet)} · </span>
+                      {st.button === 'player' ? 'Votre bouton' : 'Bouton Camille'} · Blindes 5/10 · {st.camilleStatus}
+                    </>
+                  )}
                 </p>
               )}
 
@@ -756,18 +780,17 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            <a className="scroll-cue" href="#salon-details">
-              <span>Découvrir le salon</span>
-              <span className="cue-circle" aria-hidden="true">↓</span>
-            </a>
           </div>
+          <a className="scroll-cue" href="#salon-details">
+            <span>Découvrir le salon</span>
+            <span className="cue-circle" aria-hidden="true">↓</span>
+          </a>
         </section>
 
         {/* ACT II */}
         <section className="act act-salon" id="salon-details" aria-labelledby="title-salon">
           <div className="chapter-card">
-            <span className="eyebrow">Synchronisation locale · Zéro serveur cloud</span>
+            <span className="eyebrow">Mode Wi-Fi · Poker et Tarot</span>
             <h2 id="title-salon">Bienvenue à <em>notre table.</em></h2>
             <p className="chapter-lead">
               Un téléphone crée la table et affiche son QR code. Vos amis scannent sur le même Wi-Fi :
@@ -784,6 +807,7 @@ export default function App() {
                   type="button"
                   className={`switch-pill${selectedPhone === kind ? ' is-active' : ''}`}
                   data-phone={kind}
+                  aria-pressed={selectedPhone === kind}
                   onClick={() => {
                     selectPhone(kind);
                     audio.playChipTap(kind === 'camille' ? -0.4 : kind === 'marco' ? 0.4 : 0);
@@ -826,6 +850,7 @@ export default function App() {
                 type="button"
                 className={`mode-card${selectedMode === 'holdem' ? ' is-active' : ''}`}
                 data-mode="holdem"
+                aria-pressed={selectedMode === 'holdem'}
                 disabled={busyAnimating}
                 onClick={() => {
                   setShowcaseMode('holdem');
@@ -839,6 +864,7 @@ export default function App() {
                 type="button"
                 className={`mode-card${selectedMode === 'tarot' ? ' is-active' : ''}`}
                 data-mode="tarot"
+                aria-pressed={selectedMode === 'tarot'}
                 disabled={busyAnimating}
                 onClick={() => {
                   setShowcaseMode('tarot');
@@ -858,28 +884,28 @@ export default function App() {
         {/* ACT IV */}
         <section className="act act-friends" id="entre-amis" aria-labelledby="title-amis">
           <div className="chapter-card chapter-center">
-            <span className="eyebrow">Autour d’une vraie table · Sans Internet</span>
+            <span className="eyebrow">Texas Hold’em en ligne · 2 à 10 joueurs</span>
             <h2 id="title-amis">Votre table, <em>vos amis.</em></h2>
             <p className="chapter-lead">
-              Un téléphone Android ou iOS lance la table en mode Host, sert directement la page locale sur le Wi-Fi et partage son QR code :
-              vos amis scannent et jouent immédiatement.
+              Créez une table privée dans l’app et envoyez le lien ou le code à vos amis.
+              Ils peuvent vous rejoindre depuis l’app ou leur navigateur, où qu’ils soient.
             </p>
             <div className="pillars">
               <div>
-                <strong>Paquet privé</strong>
-                <span>Confidentialité réseau par appareil</span>
+                <strong>Invitation privée</strong>
+                <span>Un code ou un lien à partager</span>
               </div>
               <div>
-                <strong>Jetons ou physique</strong>
-                <span>Suivi des mises ou jetons réels</span>
+                <strong>Cartes et jetons</strong>
+                <span>Distribution, mises et gains automatiques</span>
               </div>
               <div>
-                <strong>100 % hors-ligne</strong>
-                <span>Wi-Fi local ou partage de connexion</span>
+                <strong>Mobile et navigateur</strong>
+                <span>Rejoignez la même table en temps réel</span>
               </div>
             </div>
             <div className="chapter-cta chapter-cta-center">
-              <a className="btn btn-gold" href="/app/">Ouvrir l’app client ↗</a>
+              <a className="btn btn-gold" href="/app/">Jouer en ligne ↗</a>
               <a className="btn btn-glass" href="#experience">Revenir jouer une main ↑</a>
             </div>
           </div>
@@ -905,21 +931,21 @@ export default function App() {
           <span className="eyebrow">Architecture &amp; confidentialité</span>
           <h2 id="modal-title">Comment fonctionne Local Poker</h2>
           <p>
-            <strong>Local Poker</strong> transforme un smartphone Android ou iOS en serveur de table local sur votre Wi-Fi ou partage de connexion.
-            Aucun compte, aucun cloud, aucune latence Internet.
+            <strong>Local Poker</strong> vous permet de jouer au Texas Hold’em en ligne sur invitation.
+            Choisissez un pseudo, créez une table et partagez son code ou son lien.
           </p>
           <dl className="dialog-specs">
             <div>
-              <dt>Confidentialité locale</dt>
-              <dd>Seul le Host conserve le paquet mélangé ; chaque joueur ne reçoit sur le socket local que ses propres cartes privées.</dd>
+              <dt>Cartes privées</dt>
+              <dd>Le serveur conserve le paquet et transmet sa main à chaque joueur. Il valide les mises et calcule les gains.</dd>
             </div>
             <div>
-              <dt>QR code instantané</dt>
-              <dd>Le Host sert aussi un client web léger en HTTP local : vos invités scannent le QR code et rejoignent en un clic.</dd>
+              <dt>Mode Wi-Fi</dt>
+              <dd>Sur Android ou iOS, hébergez aussi une table de Poker ou de Tarot sur le même réseau et invitez vos amis par QR code.</dd>
             </div>
           </dl>
           <div className="dialog-actions">
-            <a className="btn btn-gold" href="/app/">Ouvrir le client Web (/app/) ↗</a>
+            <a className="btn btn-gold" href="/app/">Jouer en ligne ↗</a>
           </div>
         </div>
       </dialog>
