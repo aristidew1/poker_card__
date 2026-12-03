@@ -1,6 +1,6 @@
 // Core React Three Fiber (`@react-three/fiber`) 3D Speakeasy Stage.
 // Orchestrates RoomEnvironment PBR IBL reflections, calibrated Speakeasy chiaroscuro lighting,
-// floating golden dust motes, the 4-Act smooth camera spline, our 4 real full-body rigged
+// subtle dust motes, the 4-Act smooth camera spline, our 4 real full-body rigged
 // 3D characters (`DealerCharacter3D` + 3 `SeatedGuest3D`s with Two-Bone Arm IK), the PBR
 // mahogany/leather table + chairs, rigid 3D Hold'em/Tarot cards, clay chips, focusable 3D
 // handheld smartphones, 3D-to-screen HUD projection, and world-space player hands.
@@ -39,7 +39,7 @@ const DUST_VERT = /* glsl */ `
     float cone = 1.0 - smoothstep(0.65, 2.25, distCenter);
     float heightFade = smoothstep(0.08, 0.52, p.y) * (1.0 - smoothstep(1.5, 2.3, p.y));
     float twinkle = 0.55 + 0.45 * sin(uTime * 1.35 + aPhase * 3.0);
-    vAlpha = cone * heightFade * twinkle * 0.48;
+    vAlpha = cone * heightFade * twinkle * 0.26;
   }
 `;
 
@@ -49,7 +49,7 @@ const DUST_FRAG = /* glsl */ `
     float d = length(gl_PointCoord - vec2(0.5));
     if (d > 0.5) discard;
     float soft = smoothstep(0.5, 0.04, d);
-    gl_FragColor = vec4(1.0, 0.84, 0.52, soft * vAlpha);
+    gl_FragColor = vec4(0.90, 0.83, 0.72, soft * vAlpha);
   }
 `;
 
@@ -70,7 +70,7 @@ function smooth01(t) {
   return c * c * (3 - 2 * c);
 }
 
-function GoldenDustMotes() {
+function DustMotes() {
   const { gl, size } = useThree();
   const isMobile = size.width < 768;
   const matRef = useRef();
@@ -168,8 +168,8 @@ export function SpeakeasySceneR3F({
   // Configure Studio Speakeasy PBR Environment & Fog once
   useEffect(() => {
     setCardMaxAnisotropy(gl.capabilities.getMaxAnisotropy());
-    scene.background = new THREE.Color(0x0a0705);
-    scene.fog = new THREE.FogExp2(0x0a0705, 0.030);
+    scene.background = new THREE.Color(0x0a1410);
+    scene.fog = new THREE.FogExp2(0x0a1410, 0.030);
 
     const pmrem = new THREE.PMREMGenerator(gl);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -372,11 +372,11 @@ export function SpeakeasySceneR3F({
   return (
     <>
       {/* Calibrated Speakeasy Chiaroscuro Lighting Rig */}
-      <hemisphereLight args={[0xf7e5d4, 0x252928, 0.53]} />
+      <hemisphereLight args={[0xf0f0e5, 0x243b2e, 0.53]} />
       <primitive object={spotTarget} />
       <spotLight
         ref={mainSpotRef}
-        color={0xffdeaf}
+        color={0xfff0db}
         intensity={7.5}
         distance={10.5}
         angle={Math.PI * 0.38}
@@ -393,14 +393,14 @@ export function SpeakeasySceneR3F({
         shadow-bias={-0.0004}
         shadow-radius={3.2}
       />
-      <pointLight color={0xffe6ce} intensity={2.25} distance={3.4} decay={1.65} position={[-1.28, 0.75, 0.62]} />
-      <pointLight color={0xd8e5ff} intensity={1.3} distance={5.2} decay={1.65} position={[1.42, 1.2, 1.02]} />
-      <pointLight color={0xffa04a} intensity={3.2} distance={8.5} decay={1.55} position={[-2.9, 1.65, -1.1]} />
-      <pointLight color={0xffa650} intensity={3.2} distance={8.5} decay={1.55} position={[2.9, 1.65, -1.1]} />
+      <pointLight color={0xffe8dd} intensity={2.25} distance={3.4} decay={1.65} position={[-1.28, 0.75, 0.62]} />
+      <pointLight color={0xcde9dc} intensity={1.3} distance={5.2} decay={1.65} position={[1.42, 1.2, 1.02]} />
+      <pointLight color={0xe17b8a} intensity={2.2} distance={8.5} decay={1.55} position={[-2.9, 1.65, -1.1]} />
+      <pointLight color={0x85c7a6} intensity={2.0} distance={8.5} decay={1.55} position={[2.9, 1.65, -1.1]} />
       <pointLight color={0x1f6e49} intensity={0.68} distance={3.8} decay={2.0} position={[0, 0.36, 0.04]} />
-      <pointLight color={0xffbe86} intensity={2.2} distance={3.6} decay={1.6} position={[-0.48, 1.39, -1.94]} />
+      <pointLight color={0xe9a4a8} intensity={1.6} distance={3.6} decay={1.6} position={[-0.48, 1.39, -1.94]} />
 
-      <GoldenDustMotes />
+      <DustMotes />
 
       {/* Deterministic PBR Table, Club Chairs, Cards, Chips & 3D Smartphones */}
       <primitive object={systems.table.group} />

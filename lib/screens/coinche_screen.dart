@@ -245,7 +245,7 @@ class _CoincheScreenState extends State<CoincheScreen> {
               child: Text(
                 '${_seats[lastNotice.seat]} · ${lastNotice.text}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Speakeasy.gold),
+                style: const TextStyle(color: Speakeasy.rose),
               ),
             ),
           ),
@@ -303,7 +303,7 @@ class _CoincheScreenState extends State<CoincheScreen> {
           Text(
             '${game.scores[team]} / ${game.target}',
             style: TextStyle(
-              color: team == 0 ? Speakeasy.mint : Speakeasy.gold,
+              color: team == 0 ? Speakeasy.mint : Speakeasy.rose,
               fontSize: 20,
             ),
           ),
@@ -346,7 +346,7 @@ class _CoincheScreenState extends State<CoincheScreen> {
                           : trick.first.card.suit!.symbol,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: Speakeasy.gold,
+                        color: Speakeasy.paper,
                         fontFamily: Speakeasy.serif,
                         fontSize: 20,
                       ),
@@ -381,7 +381,7 @@ class _CoincheScreenState extends State<CoincheScreen> {
           '${_seats[seat]}${game.dealer == seat ? ' · Donne' : ''}',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: active ? Speakeasy.gold : Speakeasy.paper,
+            color: active ? Speakeasy.mint : Speakeasy.paper,
             fontWeight: active ? FontWeight.bold : FontWeight.normal,
           ),
         ),
@@ -592,7 +592,7 @@ class _CoincheCard extends StatelessWidget {
       color: Speakeasy.paper,
       shape: RoundedRectangleBorder(
         side: BorderSide(
-          color: trump ? Speakeasy.gold : const Color(0xFFB7A58B),
+          color: trump ? Speakeasy.redInk : const Color(0xFFC6C4B9),
           width: trump ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(7),
@@ -609,7 +609,7 @@ class _CoincheCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: compact ? 18 : 20,
                 fontWeight: FontWeight.w800,
-                color: card.isRed ? const Color(0xFFA02E3E) : Speakeasy.felt,
+                color: card.isRed ? Speakeasy.redInk : Speakeasy.felt,
               ),
             ),
           ),

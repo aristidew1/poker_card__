@@ -3,8 +3,8 @@
   "short_name": "Poker",
   "start_url": "/app/",
   "display": "standalone",
-  "background_color": "#090705",
-  "theme_color": "#090705",
+  "background_color": "#0a1410",
+  "theme_color": "#0a1410",
   "description": "Texas Hold’em en ligne et tables de Poker et Tarot en Wi-Fi.",
   "orientation": "portrait-primary",
   "icons": [

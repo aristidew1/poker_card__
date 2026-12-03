@@ -250,11 +250,11 @@ export function getCardBackTexture(isTarot = false) {
 
   const bg = ctx.createRadialGradient(w / 2, h / 2, 24, w / 2, h / 2, h * 0.55);
   if (isTarot) {
-    bg.addColorStop(0, '#1e3545');
-    bg.addColorStop(1, '#0e1b24');
+    bg.addColorStop(0, '#214b38');
+    bg.addColorStop(1, '#10261c');
   } else {
-    bg.addColorStop(0, '#7c2127');
-    bg.addColorStop(1, '#3b0f13');
+    bg.addColorStop(0, '#6d293d');
+    bg.addColorStop(1, '#361a23');
   }
   ctx.fillStyle = bg;
   roundRectPath(ctx, 22, 22, w - 44, h - 44, 18);
@@ -263,7 +263,7 @@ export function getCardBackTexture(isTarot = false) {
   ctx.save();
   roundRectPath(ctx, 30, 30, w - 60, h - 60, 14);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(232, 194, 126, 0.25)';
+  ctx.strokeStyle = 'rgba(244, 239, 230, 0.16)';
   ctx.lineWidth = 2;
   for (let i = -h; i < w + h; i += 22) {
     ctx.beginPath();
@@ -277,16 +277,16 @@ export function getCardBackTexture(isTarot = false) {
   }
   ctx.restore();
 
-  ctx.strokeStyle = '#dfc085';
+  ctx.strokeStyle = '#c2a678';
   ctx.lineWidth = 4;
   roundRectPath(ctx, 32, 32, w - 64, h - 64, 14);
   ctx.stroke();
 
   ctx.save();
   ctx.translate(w / 2, h / 2);
-  ctx.fillStyle = isTarot ? '#132531' : '#4a1418';
-  ctx.strokeStyle = '#e7c688';
-  ctx.lineWidth = 4.5;
+  ctx.fillStyle = isTarot ? '#143325' : '#49212c';
+  ctx.strokeStyle = '#c2a678';
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(0, -112);
   ctx.lineTo(74, 0);
@@ -296,7 +296,7 @@ export function getCardBackTexture(isTarot = false) {
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#edd093';
+  ctx.fillStyle = '#f4efe6';
   ctx.font = '400 72px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

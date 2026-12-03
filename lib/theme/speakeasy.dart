@@ -1,29 +1,44 @@
 import 'package:flutter/material.dart';
 
 abstract final class Speakeasy {
-  static const background = Color(0xFF090705);
-  static const surface = Color(0xFF181510);
-  static const paper = Color(0xFFF8EFE0);
-  static const muted = Color(0xFFC6BBA6);
-  static const gold = Color(0xFFEFC88D);
-  static const felt = Color(0xFF10251D);
-  static const mint = Color(0xFF8EE0B0);
-  static const line = Color(0xFF574530);
+  static const background = Color(0xFF0A1410);
+  static const surface = Color(0xFF14251D);
+  static const paper = Color(0xFFF4EFE6);
+  static const muted = Color(0xFFBDCBC1);
+  static const felt = Color(0xFF143D2B);
+  static const action = Color(0xFF245C47);
+  static const mint = Color(0xFFA4D5B9);
+  static const wine = Color(0xFF592936);
+  static const rose = Color(0xFFEEAFB8);
+  static const brass = Color(0xFFC2A678);
+  static const redInk = Color(0xFFA02E3E);
+  static const line = Color(0xFF405A4D);
   static const serif = 'Instrument Serif';
   static const sans = 'DM Sans';
 
   static ThemeData get theme {
     final colors = ColorScheme.fromSeed(
-      seedColor: gold,
+      seedColor: mint,
       brightness: Brightness.dark,
-      primary: gold,
+      primary: mint,
       onPrimary: background,
-      secondary: mint,
-      onSecondary: felt,
+      primaryContainer: felt,
+      onPrimaryContainer: paper,
+      secondary: rose,
+      onSecondary: wine,
+      secondaryContainer: felt,
+      onSecondaryContainer: paper,
+      error: rose,
+      onError: wine,
+      errorContainer: wine,
+      onErrorContainer: paper,
       surface: surface,
+      surfaceContainerLow: surface,
+      surfaceContainerHigh: const Color(0xFF1B3026),
       onSurface: paper,
       onSurfaceVariant: muted,
       outline: line,
+      outlineVariant: line,
     );
     final base = ThemeData(colorScheme: colors, fontFamily: sans);
     final text = base.textTheme;
@@ -66,13 +81,13 @@ abstract final class Speakeasy {
         border: border,
         enabledBorder: border,
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: gold, width: 1.5),
+          borderSide: const BorderSide(color: mint, width: 1.5),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: gold,
-          foregroundColor: background,
+          backgroundColor: action,
+          foregroundColor: paper,
           minimumSize: const Size.fromHeight(54),
           shape: buttonShape,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
@@ -84,6 +99,7 @@ abstract final class Speakeasy {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: buttonShape,
+          foregroundColor: mint,
           side: const BorderSide(color: line),
         ),
       ),

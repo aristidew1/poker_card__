@@ -398,7 +398,7 @@ class _SessionScreenState extends State<SessionScreen>
                 child: Text(
                   "Adresse Wi-Fi introuvable. Vérifiez que le Host est connecté au réseau local.",
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.amber),
+                  style: TextStyle(color: Speakeasy.rose),
                 ),
               ),
             const SizedBox(height: 14),
@@ -541,12 +541,12 @@ class _SessionScreenState extends State<SessionScreen>
                 ),
                 decoration: BoxDecoration(
                   gradient: const RadialGradient(
-                    colors: [Color(0xFF23533C), Speakeasy.felt],
+                    colors: [Speakeasy.action, Speakeasy.felt],
                     radius: 1.2,
                   ),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: Speakeasy.gold.withValues(alpha: .42),
+                    color: Speakeasy.brass.withValues(alpha: .42),
                   ),
                 ),
                 child: BoardWidget(cards: snapshot.board),
@@ -955,6 +955,12 @@ class _SessionScreenState extends State<SessionScreen>
               children: <Widget>[
                 if (snapshot.allowedActions.contains(BettingAction.fold))
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Speakeasy.rose,
+                      side: BorderSide(
+                        color: Speakeasy.rose.withValues(alpha: .48),
+                      ),
+                    ),
                     onPressed: () => _dispatchBetAction(BettingAction.fold),
                     child: const Text('FOLD'),
                   ),
@@ -1323,9 +1329,7 @@ class _SessionScreenState extends State<SessionScreen>
                 leading: Icon(
                   Icons.circle,
                   size: 10,
-                  color: player.connected
-                      ? const Color(0xFF32D583)
-                      : Colors.grey,
+                  color: player.connected ? Speakeasy.mint : Colors.grey,
                 ),
                 title: Text(player.name),
                 subtitle: Text(player.connected ? 'Connecté' : 'Déconnecté'),
@@ -1447,7 +1451,7 @@ class _OnlineInvitation extends StatelessWidget {
             info.manualCode,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Speakeasy.gold,
+              color: Speakeasy.mint,
               fontSize: 28,
               fontWeight: FontWeight.w700,
               letterSpacing: 4,
@@ -1620,7 +1624,7 @@ class _HiddenTarotHand extends StatelessWidget {
       decoration: BoxDecoration(
         color: Speakeasy.felt,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Speakeasy.gold),
+        border: Border.all(color: Speakeasy.brass),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,

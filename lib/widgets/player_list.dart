@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/speakeasy.dart';
+
 import '../models/player.dart';
 
 class PlayerList extends StatelessWidget {
@@ -34,11 +36,11 @@ class PlayerList extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
             decoration: BoxDecoration(
               color: player.id == actingPlayerId
-                  ? const Color(0xFF20C997).withValues(alpha: 0.1)
+                  ? Speakeasy.mint.withValues(alpha: 0.08)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               border: player.id == actingPlayerId
-                  ? Border.all(color: const Color(0xFF20C997))
+                  ? Border.all(color: Speakeasy.mint.withValues(alpha: .48))
                   : null,
             ),
             child: Row(
@@ -51,9 +53,7 @@ class PlayerList extends StatelessWidget {
                     height: 9,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: player.connected
-                          ? const Color(0xFF32D583)
-                          : Colors.grey,
+                      color: player.connected ? Speakeasy.mint : Colors.grey,
                     ),
                   ),
                 ),
@@ -83,7 +83,7 @@ class PlayerList extends StatelessWidget {
                               'CROUPIER',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: Color(0xFFE2B93B),
+                                color: Speakeasy.muted,
                               ),
                             ),
                         ],
@@ -137,9 +137,9 @@ class PlayerList extends StatelessWidget {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     color: card.isRed
-                                        ? const Color(0xFFFF6675)
+                                        ? Speakeasy.rose
                                         : card.isTrump || card.isExcuse
-                                        ? const Color(0xFFE2B93B)
+                                        ? Speakeasy.brass
                                         : Colors.white,
                                   ),
                                 ),
@@ -186,13 +186,16 @@ class _PositionBadge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 5),
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: const Color(0xFFE2B93B),
+      color: Speakeasy.felt,
+      border: Border.all(
+        color: label == 'D' ? Speakeasy.brass : Speakeasy.line,
+      ),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Text(
       label,
       style: const TextStyle(
-        color: Colors.black,
+        color: Speakeasy.paper,
         fontSize: 11,
         fontWeight: FontWeight.w900,
       ),

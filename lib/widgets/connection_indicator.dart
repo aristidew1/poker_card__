@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/client_connection.dart';
+import '../theme/speakeasy.dart';
 
 class ConnectionIndicator extends StatelessWidget {
   const ConnectionIndicator({this.status, this.host = false, super.key});
@@ -12,11 +13,11 @@ class ConnectionIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final effective = host ? ClientConnectionStatus.connected : status;
     final (label, color) = switch (effective) {
-      ClientConnectionStatus.connected => ('Connecté', const Color(0xFF32D583)),
-      ClientConnectionStatus.connecting => ('Connexion…', Colors.amber),
-      ClientConnectionStatus.reconnecting => ('Reconnexion…', Colors.amber),
+      ClientConnectionStatus.connected => ('Connecté', Speakeasy.mint),
+      ClientConnectionStatus.connecting => ('Connexion…', Speakeasy.muted),
+      ClientConnectionStatus.reconnecting => ('Reconnexion…', Speakeasy.muted),
       ClientConnectionStatus.disconnected ||
-      null => ('Déconnecté', Colors.redAccent),
+      null => ('Déconnecté', Speakeasy.rose),
     };
     return Row(
       mainAxisSize: MainAxisSize.min,

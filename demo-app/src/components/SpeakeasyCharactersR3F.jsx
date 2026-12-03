@@ -32,7 +32,10 @@ const BACKDROP_FRAG = /* glsl */ `
   void main() {
     vec2 uv = vec2(1.0 - vUv.x, 0.47 + vUv.y * 0.50);
     vec3 col = texture2D(uMap, uv).rgb;
-    col *= vec3(0.66, 0.57, 0.50);
+    float luminance = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    vec3 wine = luminance * vec3(1.0, 0.57, 0.63);
+    vec3 forest = luminance * vec3(0.56, 0.83, 0.72);
+    col = mix(col, mix(wine, forest, smoothstep(0.22, 0.8, uv.x)), 0.66) * 0.62;
 
     float glow = 0.95 + 0.05 * sin(uTime * 1.15) * cos(uTime * 0.67 + uv.x * 7.0);
     float warmMask = smoothstep(0.18, 0.72, col.r - col.b * 0.35);

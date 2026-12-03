@@ -7,7 +7,7 @@ const CHIP_RADIUS = 0.036;
 const CHIP_HEIGHT = 0.0068;
 
 const CHIP_STYLES = {
-  gold: { base: '#b98842', light: '#e5bc73', edge: '#f5e7c4', stripe: '#382210', label: '100' },
+  burgundy: { base: '#552537', light: '#793f50', edge: '#c2a678', stripe: '#c2a678', label: '100' },
   crimson: { base: '#872028', light: '#b83741', edge: '#f3e5c4', stripe: '#f3e5c4', label: '25' },
   obsidian: { base: '#1e2120', light: '#353a38', edge: '#dfc07c', stripe: '#dfc07c', label: '50' },
   emerald: { base: '#1c5a42', light: '#2f7f5f', edge: '#f2e3c2', stripe: '#f2e3c2', label: '10' },
@@ -48,7 +48,7 @@ function createChipMaterials(styleKey) {
     ctx.fillRect(-16, -128, 32, 34);
   }
 
-  // Inner embossed gold dashed ring
+  // Inner embossed dashed ring
   ctx.strokeStyle = s.edge;
   ctx.lineWidth = 4;
   ctx.setLineDash([12, 8]);

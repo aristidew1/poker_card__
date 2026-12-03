@@ -739,7 +739,7 @@ export default function App() {
                 <div className="dock-actions" id="dock-actions">
                   <button
                     type="button"
-                    className="btn btn-gold"
+                    className="btn btn-primary"
                     id="btn-call"
                     disabled={busyAnimating}
                     onClick={() => handleAction('call')}
@@ -757,7 +757,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="btn btn-fold"
                     id="btn-fold"
                     disabled={busyAnimating}
                     onClick={() => handleAction('fold')}
@@ -769,7 +769,7 @@ export default function App() {
 
               {(isFinished || isReplay) && (
                 <div className="dock-actions" id="dock-end-actions">
-                  <button type="button" className="btn btn-gold" id="btn-new-hand" disabled={busyAnimating} onClick={startFreshHand}>
+                  <button type="button" className="btn btn-primary" id="btn-new-hand" disabled={busyAnimating} onClick={startFreshHand}>
                     {st.matchWinner ? 'Rejouer le duel' : 'Nouvelle main'}
                   </button>
                   {!isReplay ? (
@@ -833,7 +833,7 @@ export default function App() {
               <p className="phone-caption" id="phone-caption" aria-live="polite">{PHONE_CAPTIONS[selectedPhone]}</p>
             </div>
             <div className="chapter-cta">
-              <a className="btn btn-gold" href="#les-jeux">Découvrir les jeux ↓</a>
+              <a className="btn btn-primary" href="#les-jeux">Découvrir les jeux ↓</a>
             </div>
           </div>
         </section>
@@ -878,7 +878,7 @@ export default function App() {
               </button>
             </div>
             <div className="chapter-cta">
-              <a className="btn btn-gold" href="#entre-amis">Jouer entre amis ↓</a>
+              <a className="btn btn-primary" href="#entre-amis">Jouer entre amis ↓</a>
               <a className="btn btn-glass" href="/app/?jeu=coinche">Jouer à la coinche</a>
             </div>
           </div>
@@ -908,7 +908,7 @@ export default function App() {
               </div>
             </div>
             <div className="chapter-cta chapter-cta-center">
-              <a className="btn btn-gold" href="/app/">Jouer en ligne ↗</a>
+              <a className="btn btn-primary" href="/app/">Jouer en ligne ↗</a>
               <a className="btn btn-glass" href="#experience">Revenir jouer une main ↑</a>
             </div>
           </div>
@@ -948,7 +948,7 @@ export default function App() {
             </div>
           </dl>
           <div className="dialog-actions">
-            <a className="btn btn-gold" href="/app/">Jouer en ligne ↗</a>
+            <a className="btn btn-primary" href="/app/">Jouer en ligne ↗</a>
           </div>
         </div>
       </dialog>

@@ -64,8 +64,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Color(0x72090705),
-                        Color(0x4A090705),
+                        Color(0x550A1410),
+                        Color(0x410A1410),
                         Speakeasy.background,
                       ],
                       stops: [0, .28, .98],
@@ -75,6 +75,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     'demo/assets/speakeasy-bg.webp',
                     alignment: Alignment.topCenter,
                     fit: BoxFit.cover,
+                    color: const Color(0xFF779D8A),
+                    colorBlendMode: BlendMode.multiply,
                   ),
                 ),
               ),
@@ -91,10 +93,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   const Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(
-                      '♠  Local Poker',
+                    child: Text.rich(
+                      TextSpan(
+                        text: '♠',
+                        style: TextStyle(color: Speakeasy.brass),
+                        children: [
+                          TextSpan(
+                            text: '  Local Poker',
+                            style: TextStyle(color: Speakeasy.paper),
+                          ),
+                        ],
+                      ),
                       style: TextStyle(
-                        color: Speakeasy.gold,
                         fontFamily: Speakeasy.serif,
                         fontSize: 25,
                       ),
@@ -110,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           TextSpan(
                             text: 'à la table.',
                             style: TextStyle(
-                              color: Speakeasy.gold,
+                              color: Speakeasy.rose,
                               fontStyle: FontStyle.italic,
                             ),
                           ),
@@ -174,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: ListTile(
                       leading: const Icon(
                         Icons.style_outlined,
-                        color: Speakeasy.gold,
+                        color: Speakeasy.rose,
                       ),
                       title: const Text('Jouer à la coinche'),
                       subtitle: const Text(
@@ -191,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: ListTile(
                         leading: const Icon(
                           Icons.wifi_rounded,
-                          color: Speakeasy.gold,
+                          color: Speakeasy.mint,
                         ),
                         title: const Text('Créer une table Wi-Fi'),
                         subtitle: const Text(

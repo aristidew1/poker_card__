@@ -28,9 +28,9 @@ class PokerCardWidget extends StatelessWidget {
           height: height,
           padding: EdgeInsets.all(compact ? 5 : 8),
           decoration: BoxDecoration(
-            color: Speakeasy.felt,
+            color: Speakeasy.wine,
             borderRadius: BorderRadius.circular(compact ? 9 : 14),
-            border: Border.all(color: Speakeasy.gold, width: 2),
+            border: Border.all(color: Speakeasy.brass),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Colors.black38,
@@ -76,7 +76,7 @@ class PokerCardWidget extends StatelessWidget {
     final color = current.isTrump || current.isExcuse
         ? const Color(0xFF9A6B00)
         : current.isRed
-        ? const Color(0xFFCB2839)
+        ? Speakeasy.redInk
         : const Color(0xFF121514);
     return Container(
       width: width,

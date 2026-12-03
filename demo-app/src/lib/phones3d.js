@@ -42,8 +42,8 @@ function drawPhoneScreen(kind) {
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
 
-  text('LOCAL POKER', center, 39, 20, '#efc88d');
-  text('TABLE A7F4  ·  FLOP', center, 64, 15, '#8ee0b0');
+  text('LOCAL POKER', center, 39, 20, '#f4efe6');
+  text('TABLE A7F4  ·  FLOP', center, 64, 15, '#a4d5b9');
   panel(16, 86, width - 32, 169, '#17392a');
   text('POT · 110', center, 122, 28, '#f8ead2');
   FLOP.forEach((label, index) => card(label, 41 + 71 * index, 145, 64, 86));
@@ -51,14 +51,14 @@ function drawPhoneScreen(kind) {
   text(`MAIN DE ${kind.toUpperCase()}`, center, 286, 15, '#b7d6c5');
   HANDS[kind].forEach((label, index) => card(label, 62 + 86 * index, 302, 78, 99));
   if (kind === 'camille') {
-    text('À VOUS DE JOUER', center, 430, 14, '#8ee0b0');
-    panel(18, 445, 122, 42, '#efc88d');
-    panel(148, 445, 122, 42, '#294137');
-    text('SUIVRE · 20', 79, 472, 15, '#151009');
+    text('À VOUS DE JOUER', center, 430, 14, '#a4d5b9');
+    panel(18, 445, 122, 42, '#245c47');
+    panel(148, 445, 122, 42, '#592936');
+    text('SUIVRE · 20', 79, 472, 15, '#f4efe6');
     text('RELANCER', 209, 472, 15, '#f8ead2');
   } else {
     panel(18, 443, 252, 45, '#20362c');
-    text('AU TOUR DE CAMILLE', center, 471, 16, '#efc88d');
+    text('AU TOUR DE CAMILLE', center, 471, 16, '#eeafb8');
   }
 
   return canvas;
@@ -71,7 +71,7 @@ export function buildPhonesSystem() {
   const height = 0.252;
   const thickness = 0.014;
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x151819, metalness: 0.62, roughness: 0.28 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0xa78452, metalness: 0.72, roughness: 0.26 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x75664e, metalness: 0.72, roughness: 0.26 });
   const bodyGeometry = new THREE.BoxGeometry(width, height, thickness);
   const frameGeometry = new THREE.BoxGeometry(width + 0.005, height + 0.005, thickness * 0.62);
   const screenGeometry = new THREE.PlaneGeometry(width * 0.91, height * 0.93);

@@ -24,9 +24,9 @@ function createFeltTextures() {
   const ctx = colorCanvas.getContext('2d');
 
   const baseGrad = ctx.createRadialGradient(w * 0.5, h * 0.48, 25, w * 0.5, h * 0.5, w * 0.52);
-  baseGrad.addColorStop(0, '#164631');
-  baseGrad.addColorStop(0.55, '#0f3424');
-  baseGrad.addColorStop(1, '#081d14');
+  baseGrad.addColorStop(0, '#1d533a');
+  baseGrad.addColorStop(0.55, '#143d2b');
+  baseGrad.addColorStop(1, '#0a281c');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
 
@@ -44,18 +44,18 @@ function createFeltTextures() {
   ctx.putImageData(img, 0, 0);
 
   ctx.save();
-  ctx.strokeStyle = 'rgba(229, 191, 122, 0.34)';
+  ctx.strokeStyle = 'rgba(177, 154, 111, 0.32)';
   ctx.lineWidth = 2.4;
   drawRoundedTrack(ctx, w * 0.5, h * 0.5, w * 0.37, h * 0.33);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(229, 191, 122, 0.14)';
+  ctx.strokeStyle = 'rgba(164, 213, 185, 0.16)';
   ctx.lineWidth = 1.2;
   drawRoundedTrack(ctx, w * 0.5, h * 0.5, w * 0.355, h * 0.305);
   ctx.stroke();
 
   ctx.translate(w * 0.5, h * 0.52);
-  ctx.strokeStyle = 'rgba(232, 196, 130, 0.13)';
+  ctx.strokeStyle = 'rgba(164, 213, 185, 0.15)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(0, -34);
@@ -64,7 +64,7 @@ function createFeltTextures() {
   ctx.lineTo(-54, 0);
   ctx.closePath();
   ctx.stroke();
-  ctx.fillStyle = 'rgba(232, 196, 130, 0.12)';
+  ctx.fillStyle = 'rgba(164, 213, 185, 0.14)';
   ctx.font = '600 13px "DM Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -106,14 +106,14 @@ function createLeatherTexture(repeatX = 10, repeatY = 2) {
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#311a10';
+  ctx.fillStyle = '#534347';
   ctx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 6500; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     const r = 1 + Math.random() * 2.4;
-    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(84, 46, 26, 0.22)' : 'rgba(14, 6, 3, 0.28)';
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(109, 77, 84, 0.22)' : 'rgba(24, 13, 17, 0.28)';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -227,7 +227,7 @@ export function buildSpeakeasyClubChair({
     leatherMat ??
     new THREE.MeshPhysicalMaterial({
       map: createLeatherTexture(3, 2),
-      color: 0x4b2414,
+      color: 0x69323e,
       roughness: 0.38,
       metalness: 0.04,
       clearcoat: 0.34,
@@ -244,9 +244,9 @@ export function buildSpeakeasyClubChair({
   const chairBrass =
     brassMat ??
     new THREE.MeshStandardMaterial({
-      color: 0xd9b066,
-      metalness: 0.88,
-      roughness: 0.24,
+      color: 0xb49665,
+      metalness: 0.78,
+      roughness: 0.42,
     });
 
   // 1. Soft floor contact shadow
@@ -495,7 +495,7 @@ export function buildPokerTable() {
 
   const woodMat = new THREE.MeshPhysicalMaterial({
     map: createWoodTexture(4, 2),
-    color: 0x6b3a1e,
+    color: 0x65443e,
     roughness: 0.28,
     metalness: 0.06,
     clearcoat: 0.55,
@@ -523,7 +523,7 @@ export function buildPokerTable() {
     map: leatherTex,
     bumpMap: leatherTex,
     bumpScale: 0.004,
-    color: 0x5c301c,
+    color: 0x743340,
     roughness: 0.36,
     metalness: 0.04,
     clearcoat: 0.32,
@@ -540,9 +540,9 @@ export function buildPokerTable() {
     .map((pt) => new THREE.Vector3(pt.x, 0.014, pt.y));
   const brassGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(brassPoints, true), 96, 0.006, 8, true);
   const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xdcb46c,
-    metalness: 0.88,
-    roughness: 0.24,
+    color: 0xb49665,
+    metalness: 0.78,
+    roughness: 0.42,
   });
   const brassBead = new THREE.Mesh(brassGeo, brassMat);
   group.add(brassBead);
@@ -697,7 +697,7 @@ export function buildPokerTable() {
     map: createLeatherTexture(3, 2),
     bumpMap: leatherTex,
     bumpScale: 0.005,
-    color: 0x64321c,
+    color: 0x75333f,
     roughness: 0.34,
     metalness: 0.05,
     clearcoat: 0.38,
