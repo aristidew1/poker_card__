@@ -354,7 +354,8 @@ export function SeatedGuest3D({
     rightPoleWorld.set(-0.44, 0.78, -0.14);
     leftPoleWorld.set(0.44, 0.78, -0.14);
     if (role === 'camille') {
-      rightWristLocal.set(-0.18, 0.98, 0.29 + leanRef.current * 0.20);
+      // Bring the resting arm forward so the jacket clears the chair bolster.
+      rightWristLocal.set(-0.16, 0.98, 0.38 + leanRef.current * 0.20);
       leftWristLocal.set(0.20, 0.98, 0.26);
       rightPoleWorld.set(-0.50, 0.98, -0.33);
       leftPoleWorld.set(
