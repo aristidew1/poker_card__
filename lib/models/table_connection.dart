@@ -16,6 +16,8 @@ class TableConnectionInfo {
 
   String get manualCode => '$host:$port/$tableId';
 
+  String get localWebUrl => 'http://$host:$port/?table=$tableId';
+
   String toQrData() => jsonEncode(<String, Object>{
     'protocol': protocol,
     'version': version,
@@ -34,6 +36,17 @@ class TableConnectionInfo {
         throw const FormatException('QR code Local Poker incompatible');
       }
       return _validated(decoded['host'], decoded['port'], decoded['tableId']);
+    }
+
+    if (input.startsWith('http://')) {
+      final uri = Uri.tryParse(input);
+      final tableParam = uri?.queryParameters['table'];
+      if (uri != null &&
+          uri.host.isNotEmpty &&
+          uri.hasPort &&
+          tableParam != null) {
+        return _validated(uri.host, uri.port, tableParam);
+      }
     }
 
     final match = RegExp(

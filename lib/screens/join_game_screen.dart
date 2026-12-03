@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/table_connection.dart';
@@ -6,7 +7,9 @@ import 'qr_scanner_screen.dart';
 import 'session_screen.dart';
 
 class JoinGameScreen extends StatefulWidget {
-  const JoinGameScreen({super.key});
+  const JoinGameScreen({this.initialCode, super.key});
+
+  final String? initialCode;
 
   @override
   State<JoinGameScreen> createState() => _JoinGameScreenState();
@@ -17,6 +20,16 @@ class _JoinGameScreenState extends State<JoinGameScreen> {
   final _nameController = TextEditingController();
   final _codeController = TextEditingController();
   bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialCode ??
+        (kIsWeb ? Uri.base.queryParameters['code'] : null);
+    if (initial != null && initial.trim().isNotEmpty) {
+      _codeController.text = initial.trim();
+    }
+  }
 
   @override
   void dispose() {

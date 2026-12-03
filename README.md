@@ -70,8 +70,10 @@ node scripts/dev-preview.mjs
 ```
 
 Les téléphones doivent être connectés au même réseau local. Sur le Host,
-choisir **Créer une partie** ; sur les autres appareils, scanner le QR code ou
-saisir le code sous la forme `192.168.1.42:8765/A7F4`.
+choisir **Créer une partie** ; sur les autres appareils, scanner le QR code,
+ouvrir `http://<ip-du-host>:8765/` dans le navigateur (client Web léger servi
+directement en HTTP local, sans Internet ni blocage HTTPS), ou saisir le code
+sous la forme `192.168.1.42:8765/A7F4`.
 
 ## Vérifications
 
