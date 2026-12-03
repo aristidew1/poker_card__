@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/table_connection.dart';
 import '../services/client_connection.dart';
+import '../theme/speakeasy.dart';
 import 'qr_scanner_screen.dart';
 import 'session_screen.dart';
 
@@ -18,18 +19,13 @@ class JoinGameScreen extends StatefulWidget {
 class _JoinGameScreenState extends State<JoinGameScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _codeController = TextEditingController();
+  late final _codeController = TextEditingController(
+    text:
+        (widget.initialCode ??
+                (kIsWeb ? Uri.base.queryParameters['code'] : null))
+            ?.trim(),
+  );
   bool _loading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialCode ??
-        (kIsWeb ? Uri.base.queryParameters['code'] : null);
-    if (initial != null && initial.trim().isNotEmpty) {
-      _codeController.text = initial.trim();
-    }
-  }
 
   @override
   void dispose() {
@@ -52,6 +48,11 @@ class _JoinGameScreenState extends State<JoinGameScreen> {
     late final TableConnectionInfo info;
     try {
       info = TableConnectionInfo.parse(_codeController.text);
+      if (kIsWeb && Uri.base.scheme == 'https' && !info.isOnline) {
+        throw const FormatException(
+          'Pour une table Wi-Fi, utilisez l’app mobile.',
+        );
+      }
     } on FormatException catch (error) {
       ScaffoldMessenger.of(
         context,
@@ -88,65 +89,78 @@ class _JoinGameScreenState extends State<JoinGameScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Rejoindre une partie')),
     body: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              TextFormField(
-                controller: _nameController,
-                maxLength: 24,
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Saisissez un pseudo.'
-                    : null,
-                decoration: const InputDecoration(
-                  labelText: 'Votre pseudo',
-                  hintText: 'Ex. Lucas',
-                  prefixIcon: Icon(Icons.person_outline),
+      child: SalonWidth(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Votre invitation',
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _codeController,
-                autocorrect: false,
-                keyboardType: TextInputType.url,
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Scannez ou saisissez le code.'
-                    : null,
-                decoration: const InputDecoration(
-                  labelText: 'Code de connexion',
-                  hintText: '192.168.1.42:8765/A7F4',
-                  prefixIcon: Icon(Icons.lan_outlined),
+                const SizedBox(height: 8),
+                const Text(
+                  'Saisissez le code ou collez le lien reçu.',
+                  style: TextStyle(color: Speakeasy.muted),
                 ),
-              ),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
+                const SizedBox(height: 22),
+                TextFormField(
+                  controller: _nameController,
+                  maxLength: 24,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Saisissez un pseudo.'
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Votre pseudo',
+                    hintText: 'Ex. Lucas',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
                 ),
-                onPressed: _loading ? null : _scan,
-                icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('SCANNER LE QR CODE'),
-              ),
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _loading ? null : _join,
-                child: _loading
-                    ? const SizedBox.square(
-                        dimension: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('REJOINDRE LA TABLE'),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Les deux téléphones doivent être connectés au même Wi-Fi ou hotspot.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54),
-              ),
-            ],
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _codeController,
+                  autocorrect: false,
+                  keyboardType: TextInputType.url,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Scannez ou saisissez le code.'
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Code de connexion',
+                    hintText: 'Ex. K3V8PQ7M',
+                    prefixIcon: Icon(Icons.key_rounded),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                  onPressed: _loading ? null : _scan,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('SCANNER LE QR CODE'),
+                ),
+                const SizedBox(height: 32),
+                ElevatedButton(
+                  onPressed: _loading ? null : _join,
+                  child: _loading
+                      ? const SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('REJOINDRE LA TABLE'),
+                ),
+                const SizedBox(height: 16),
+                if (!kIsWeb)
+                  const Text(
+                    'En Wi-Fi local, utilisez le QR code ou l’adresse fournie par l’hôte.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Speakeasy.muted),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

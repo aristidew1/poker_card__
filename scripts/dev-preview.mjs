@@ -71,7 +71,7 @@ const APP_MISSING_HTML = `<!doctype html>
     <h1>Client Flutter Web (<code>/app/</code>) non compilé en local</h1>
     <p>Le dossier <code>build/web</code> n’existe pas encore sur cette machine. Pour compiler le client Web Flutter localement :</p>
     <code>flutter build web --release --base-href /app/</code>
-    <p>Astuce : sur une partie réelle en Wi-Fi local, le téléphone Host sert directement son propre client Web léger sur <code>http://&lt;ip-host&gt;:8765/</code> sans blocage HTTPS.</p>
+    <p>Une fois le client compilé, vous pourrez créer ou rejoindre une table de Texas Hold’em en ligne.</p>
     <a href="/">← Retour à la table 3D</a>
   </main>
 </body>

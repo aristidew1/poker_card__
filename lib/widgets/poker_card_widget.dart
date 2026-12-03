@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/playing_card.dart';
+import '../theme/speakeasy.dart';
 
 class PokerCardWidget extends StatelessWidget {
   const PokerCardWidget({
@@ -27,9 +28,9 @@ class PokerCardWidget extends StatelessWidget {
           height: height,
           padding: EdgeInsets.all(compact ? 5 : 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF0B3D33),
+            color: Speakeasy.felt,
             borderRadius: BorderRadius.circular(compact ? 9 : 14),
-            border: Border.all(color: const Color(0xFF20C997), width: 2),
+            border: Border.all(color: Speakeasy.gold, width: 2),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Colors.black38,
@@ -82,7 +83,7 @@ class PokerCardWidget extends StatelessWidget {
       height: height,
       padding: EdgeInsets.all(compact ? 6 : 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF9),
+        color: Speakeasy.paper,
         borderRadius: BorderRadius.circular(compact ? 9 : 14),
         boxShadow: const <BoxShadow>[
           BoxShadow(

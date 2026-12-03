@@ -10,8 +10,42 @@ import 'package:poker_card/services/client_connection.dart';
 import 'package:poker_card/services/host_server.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _LoopbackHttpOverrides extends HttpOverrides {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('le Host sert le client Web sur le même port que la table', () async {
+    final host = await HostServer.start(hostName: 'Host', preferredPort: 0);
+    final http = HttpOverrides.runWithHttpOverrides(
+      HttpClient.new,
+      _LoopbackHttpOverrides(),
+    );
+
+    try {
+      for (final path in ['/', '/index.html']) {
+        final response = await (await http.get(
+          '127.0.0.1',
+          host.port,
+          path,
+        )).close();
+        final html = await utf8.decoder.bind(response).join();
+
+        expect(response.statusCode, HttpStatus.ok);
+        expect(response.headers.contentType?.mimeType, 'text/html');
+        expect(
+          response.headers.value(HttpHeaders.cacheControlHeader),
+          'no-store',
+        );
+        expect(html, contains('viewport-fit=cover'));
+        expect(html, contains('const tableId = "${host.tableId}"'));
+      }
+    } finally {
+      http.close(force: true);
+      await host.stop();
+      host.dispose();
+    }
+  });
 
   test(
     'un client rejoint le vrai serveur WebSocket et reçoit son état privé',
@@ -397,11 +431,7 @@ void main() {
     () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final host = await HostServer.start(hostName: 'Host', preferredPort: 0);
-      host.game.addPlayer(
-        id: 'bob',
-        sessionToken: 'bob-token',
-        name: 'Bob',
-      );
+      host.game.addPlayer(id: 'bob', sessionToken: 'bob-token', name: 'Bob');
       final info = TableConnectionInfo(
         host: '127.0.0.1',
         port: host.port,
@@ -776,8 +806,7 @@ class _PongDropRelay {
           final frame = buffer.sublist(0, frameLen);
           buffer.removeRange(0, frameLen);
           if (opcode == 0x8 && payloadLen >= 2) {
-            observedCloseCode =
-                (frame[headerLen] << 8) | frame[headerLen + 1];
+            observedCloseCode = (frame[headerLen] << 8) | frame[headerLen + 1];
           }
           if (opcode == 0x9 && dropServerPings) {
             continue;

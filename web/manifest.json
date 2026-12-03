@@ -1,11 +1,11 @@
 {
   "name": "Local Poker",
   "short_name": "Poker",
-  "start_url": ".",
+  "start_url": "/app/",
   "display": "standalone",
-  "background_color": "#091311",
-  "theme_color": "#091311",
-  "description": "Croupier Texas Hold'em et Tarot français pour vos parties entre amis.",
+  "background_color": "#090705",
+  "theme_color": "#090705",
+  "description": "Texas Hold’em en ligne et tables de Poker et Tarot en Wi-Fi.",
   "orientation": "portrait-primary",
   "icons": [
     {

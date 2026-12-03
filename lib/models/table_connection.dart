@@ -5,6 +5,7 @@ class TableConnectionInfo {
     required this.host,
     required this.port,
     required this.tableId,
+    this.isOnline = false,
   });
 
   static const protocol = 'local-poker';
@@ -14,20 +15,82 @@ class TableConnectionInfo {
   final int port;
   final String tableId;
 
-  String get manualCode => '$host:$port/$tableId';
+  static const onlineServer = String.fromEnvironment(
+    'POKER_ONLINE_WS',
+    defaultValue: 'wss://poker.aristidew.com/online/ws',
+  );
 
-  String get localWebUrl => 'http://$host:$port/?table=$tableId';
+  final bool isOnline;
+  static final _onlineCode = RegExp(r'^[A-HJ-NP-Z2-9]{8}$');
 
-  String toQrData() => jsonEncode(<String, Object>{
-    'protocol': protocol,
-    'version': version,
-    'host': host,
-    'port': port,
-    'tableId': tableId,
-  });
+  factory TableConnectionInfo.online(String tableId) {
+    final endpoint = Uri.parse(onlineServer);
+    return TableConnectionInfo(
+      host: endpoint.host,
+      port: endpoint.port,
+      tableId: tableId,
+      isOnline: true,
+    );
+  }
+
+  Uri socketUri({bool secureLocal = false}) => isOnline
+      ? Uri.parse(onlineServer)
+      : Uri(
+          scheme: secureLocal ? 'wss' : 'ws',
+          host: host,
+          port: port,
+          path: '/ws',
+        );
+
+  Uri? get inviteLink {
+    if (!isOnline) return null;
+    final endpoint = socketUri();
+    return endpoint.replace(
+      scheme: endpoint.scheme == 'wss' ? 'https' : 'http',
+      path: '/app/',
+      queryParameters: {'table': tableId},
+    );
+  }
+
+  String get manualCode => isOnline ? tableId : '$host:$port/$tableId';
+  String get localWebUrl => Uri(
+    scheme: 'http',
+    host: host,
+    port: port,
+    path: '/',
+    queryParameters: {'table': tableId},
+  ).toString();
+
+  String get sessionKey => isOnline ? '$onlineServer#$tableId' : tableId;
+
+  String toQrData() =>
+      inviteLink?.toString() ??
+      jsonEncode(<String, Object>{
+        'protocol': protocol,
+        'version': version,
+        'host': host,
+        'port': port,
+        'tableId': tableId,
+      });
 
   static TableConnectionInfo parse(String raw) {
     final input = raw.trim();
+    if (_onlineCode.hasMatch(input.toUpperCase())) {
+      return TableConnectionInfo.online(input.toUpperCase());
+    }
+    final uri = Uri.tryParse(input);
+    if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+      final code = uri.queryParameters['table']?.toUpperCase();
+      if (code != null &&
+          uri.scheme == 'http' &&
+          uri.host.isNotEmpty &&
+          (uri.path.isEmpty || uri.path == '/' || uri.path == '/index.html')) {
+        return _validated(uri.host, uri.port, code);
+      }
+      if (code != null && _onlineCode.hasMatch(code)) {
+        return TableConnectionInfo.online(code);
+      }
+    }
     if (input.startsWith('{')) {
       final decoded = jsonDecode(input);
       if (decoded is! Map ||
@@ -38,22 +101,13 @@ class TableConnectionInfo {
       return _validated(decoded['host'], decoded['port'], decoded['tableId']);
     }
 
-    if (input.startsWith('http://')) {
-      final uri = Uri.tryParse(input);
-      final tableParam = uri?.queryParameters['table'];
-      if (uri != null &&
-          uri.host.isNotEmpty &&
-          uri.hasPort &&
-          tableParam != null) {
-        return _validated(uri.host, uri.port, tableParam);
-      }
-    }
-
     final match = RegExp(
       r'^([^:/\s]+):(\d{1,5})/([A-Za-z0-9]{4,12})$',
     ).firstMatch(input);
     if (match == null) {
-      throw const FormatException('Format attendu : IP:PORT/TABLE');
+      throw const FormatException(
+        'Saisissez un code de table, un lien d’invitation ou une adresse IP:PORT/TABLE',
+      );
     }
     return _validated(
       match.group(1),

@@ -2,8 +2,26 @@
 /// volontairement la table (distinct de 1001 `goingAway`, aussi émis par
 /// `dart:io` lors d’une perte de pong).
 const int hostClosedCloseCode = 4002;
+const int sessionReplacedCloseCode = 4001;
+
+enum TableCommand {
+  startGame,
+  revealFlop,
+  revealTurn,
+  revealRiver,
+  finishHand,
+  newHand,
+  revealAllCards,
+  changeDealer,
+  returnToLobby,
+  removePlayer,
+  revealKitty,
+  finishTarotRound,
+}
 
 enum MessageType {
+  createTable('CREATE_TABLE'),
+  hostAction('HOST_ACTION'),
   joinTable('JOIN_TABLE'),
   joinAccepted('JOIN_ACCEPTED'),
   gameState('GAME_STATE'),

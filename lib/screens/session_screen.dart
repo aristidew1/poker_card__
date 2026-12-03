@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../core/network/protocol.dart';
 import '../models/game_state.dart';
+import '../models/table_connection.dart';
+import '../theme/speakeasy.dart';
 import '../services/client_connection.dart';
 import '../services/game_service.dart';
 import '../services/host_server.dart';
@@ -25,8 +29,6 @@ class SessionScreen extends StatefulWidget {
   final HostServer? hostServer;
   final ClientConnection? clientConnection;
 
-  bool get isHost => hostServer != null;
-
   @override
   State<SessionScreen> createState() => _SessionScreenState();
 }
@@ -40,9 +42,15 @@ class _SessionScreenState extends State<SessionScreen>
 
   Listenable get _session => widget.hostServer ?? widget.clientConnection!;
 
-  GameSnapshot? get _snapshot => widget.isHost
-      ? widget.hostServer!.hostSnapshot
-      : widget.clientConnection!.snapshot;
+  GameSnapshot? get _snapshot =>
+      widget.hostServer?.hostSnapshot ?? widget.clientConnection?.snapshot;
+
+  bool get _isHost =>
+      widget.hostServer != null || _snapshot?.recipient?.isHost == true;
+  bool get _online => widget.clientConnection?.info.isOnline == true;
+  bool get _connected =>
+      widget.hostServer != null ||
+      widget.clientConnection?.status == ClientConnectionStatus.connected;
 
   @override
   void initState() {
@@ -100,6 +108,9 @@ class _SessionScreenState extends State<SessionScreen>
     animation: _session,
     builder: (context, _) {
       final snapshot = _snapshot;
+      final persistentAction = snapshot == null
+          ? null
+          : _buildPersistentAction(snapshot);
       if (snapshot != null) {
         _syncCardPrivacy(snapshot);
       }
@@ -107,7 +118,7 @@ class _SessionScreenState extends State<SessionScreen>
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
-          if (!widget.isHost && snapshot == null) {
+          if (!_isHost && snapshot == null) {
             _leaveBeforeFirstState();
           } else {
             _quit();
@@ -116,7 +127,7 @@ class _SessionScreenState extends State<SessionScreen>
         child: Scaffold(
           appBar: AppBar(
             automaticallyImplyLeading: false,
-            leading: !widget.isHost && snapshot == null
+            leading: !_isHost && snapshot == null
                 ? IconButton(
                     tooltip: 'Retour',
                     onPressed: _leaveBeforeFirstState,
@@ -131,7 +142,7 @@ class _SessionScreenState extends State<SessionScreen>
                 PopupMenuButton<_TableMenu>(
                   onSelected: (value) => _handleMenu(value, snapshot),
                   itemBuilder: (context) => <PopupMenuEntry<_TableMenu>>[
-                    if (widget.isHost && _canChangeDealer(snapshot))
+                    if (_isHost && _canChangeDealer(snapshot))
                       PopupMenuItem(
                         value: _TableMenu.dealer,
                         child: Text(
@@ -140,12 +151,12 @@ class _SessionScreenState extends State<SessionScreen>
                               : 'Changer le Dealer',
                         ),
                       ),
-                    if (widget.isHost)
+                    if (_isHost)
                       const PopupMenuItem(
                         value: _TableMenu.players,
                         child: Text('Joueurs connectés'),
                       ),
-                    if (widget.isHost && snapshot.phase != GamePhase.waiting)
+                    if (_isHost && snapshot.phase != GamePhase.waiting)
                       const PopupMenuItem(
                         value: _TableMenu.lobby,
                         child: Text("Revenir à la salle d'attente"),
@@ -154,7 +165,7 @@ class _SessionScreenState extends State<SessionScreen>
                     PopupMenuItem(
                       value: _TableMenu.quit,
                       child: Text(
-                        widget.isHost ? 'Fermer la table' : 'Quitter la table',
+                        _isHost ? 'Fermer la table' : 'Quitter la table',
                       ),
                     ),
                   ],
@@ -165,18 +176,20 @@ class _SessionScreenState extends State<SessionScreen>
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: ConnectionIndicator(
-                  host: widget.isHost,
+                  host: widget.hostServer != null,
                   status: widget.clientConnection?.status,
                 ),
               ),
             ),
           ),
-          body: snapshot == null
-              ? _ConnectingView(client: widget.clientConnection!)
-              : _buildTable(snapshot),
-          bottomNavigationBar: snapshot == null
+          body: SalonWidth(
+            child: snapshot == null
+                ? _ConnectingView(client: widget.clientConnection!)
+                : _buildTable(snapshot),
+          ),
+          bottomNavigationBar: persistentAction == null
               ? null
-              : _buildPersistentAction(snapshot),
+              : SalonWidth(child: persistentAction),
         ),
       );
     },
@@ -191,7 +204,7 @@ class _SessionScreenState extends State<SessionScreen>
         ? null
         : client.joinRejected
         ? 'Reconnexion refusée\n${client.errorMessage}'
-        : client.hostClosed
+        : client.hostClosed || client.sessionReplaced
         ? client.errorMessage
         : null;
     if (banner == null) return table;
@@ -231,7 +244,7 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   Widget? _buildPersistentAction(GameSnapshot snapshot) {
-    if (snapshot.phase == GamePhase.waiting && widget.isHost) {
+    if (snapshot.phase == GamePhase.waiting && _isHost) {
       final connectedPlayers = snapshot.players
           .where(
             (player) =>
@@ -241,8 +254,9 @@ class _SessionScreenState extends State<SessionScreen>
       return SafeArea(
         minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
         child: ElevatedButton.icon(
-          onPressed: connectedPlayers >= snapshot.gameKind.minPlayers
-              ? () => _runHost(widget.hostServer!.startGame)
+          onPressed:
+              _connected && connectedPlayers >= snapshot.gameKind.minPlayers
+              ? () => _hostCommand(TableCommand.startGame)
               : null,
           icon: const Icon(Icons.play_arrow_rounded),
           label: Text(
@@ -253,7 +267,32 @@ class _SessionScreenState extends State<SessionScreen>
         ),
       );
     }
-    if (snapshot.gameKind == GameKind.holdem &&
+    if (_online && _isHost && snapshot.phase == GamePhase.showdown) {
+      final readyForNextHand =
+          snapshot.players
+              .where(
+                (player) =>
+                    player.connected && !player.removed && player.stack > 0,
+              )
+              .length >=
+          snapshot.gameKind.minPlayers;
+      return SafeArea(
+        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+        child: ElevatedButton.icon(
+          onPressed: !_connected
+              ? null
+              : readyForNextHand
+              ? () => _hostCommand(TableCommand.newHand)
+              : () => _confirmReturnToLobby(snapshot),
+          icon: Icon(
+            readyForNextHand ? Icons.play_arrow_rounded : Icons.refresh_rounded,
+          ),
+          label: Text(readyForNextHand ? 'NOUVELLE MAIN' : 'REVENIR AU SALON'),
+        ),
+      );
+    }
+    if (_connected &&
+        snapshot.gameKind == GameKind.holdem &&
         snapshot.bettingEnabled &&
         snapshot.allowedActions.isNotEmpty) {
       return SafeArea(
@@ -298,7 +337,10 @@ class _SessionScreenState extends State<SessionScreen>
               ),
             ),
           const SizedBox(height: 14),
-          if (widget.isHost) ...<Widget>[
+          if (_isHost && _online) ...<Widget>[
+            _OnlineInvitation(info: widget.clientConnection!.info),
+            const SizedBox(height: 14),
+          ] else if (widget.hostServer != null) ...<Widget>[
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -402,7 +444,7 @@ class _SessionScreenState extends State<SessionScreen>
               ),
             ),
           ),
-          if (widget.isHost) const SizedBox(height: 12),
+          if (_isHost) const SizedBox(height: 12),
         ],
       ),
     ),
@@ -498,15 +540,24 @@ class _SessionScreenState extends State<SessionScreen>
                   horizontal: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF075A47),
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: Colors.white10),
+                  gradient: const RadialGradient(
+                    colors: [Color(0xFF23533C), Speakeasy.felt],
+                    radius: 1.2,
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: Speakeasy.gold.withValues(alpha: .42),
+                  ),
                 ),
                 child: BoardWidget(cards: snapshot.board),
               )
             else
               const _PhysicalCardsBanner(),
             const SizedBox(height: 22),
+            if (_online && snapshot.phase == GamePhase.showdown) ...[
+              _buildShowdownResult(snapshot),
+              const SizedBox(height: 16),
+            ],
             if (!snapshot.cardsEnabled)
               const SizedBox.shrink()
             else if (ownPlayer?.isDealerOnly == true)
@@ -579,28 +630,27 @@ class _SessionScreenState extends State<SessionScreen>
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                 ),
-                onPressed: widget.isHost
-                    ? () => _confirmPublicReveal(handId, tarot: false)
-                    : widget.clientConnection!.status ==
-                          ClientConnectionStatus.connected
+                onPressed: _connected
                     ? () => _confirmPublicReveal(handId, tarot: false)
                     : null,
                 icon: const Icon(Icons.groups_outlined),
                 label: const Text('MONTRER MES CARTES À LA TABLE'),
               ),
-            if (snapshot.phase == GamePhase.showdown &&
+            if (!_online &&
+                snapshot.phase == GamePhase.showdown &&
                 snapshot.bettingEnabled) ...<Widget>[
               _buildShowdownResult(snapshot),
               const SizedBox(height: 12),
             ],
-            if (widget.isHost) ...<Widget>[
+            if (_isHost && !_online) ...<Widget>[
               const SizedBox(height: 14),
               ElevatedButton(
                 onPressed:
-                    (!snapshot.bettingEnabled ||
+                    _connected &&
+                        (!snapshot.bettingEnabled ||
                             snapshot.bettingRoundComplete) &&
                         snapshot.pendingPots.isEmpty
-                    ? () => _runHost(_hostPhaseAction(snapshot.phase))
+                    ? () => _hostCommand(_hostPhaseCommand(snapshot.phase))
                     : null,
                 child: Text(_hostPhaseLabel(snapshot)),
               ),
@@ -608,7 +658,7 @@ class _SessionScreenState extends State<SessionScreen>
                   snapshot.cardsEnabled) ...<Widget>[
                 const SizedBox(height: 10),
                 TextButton.icon(
-                  onPressed: () => _runHost(widget.hostServer!.revealAllCards),
+                  onPressed: () => _hostCommand(TableCommand.revealAllCards),
                   icon: const Icon(Icons.visibility),
                   label: const Text('Révéler toutes les cartes'),
                 ),
@@ -693,7 +743,7 @@ class _SessionScreenState extends State<SessionScreen>
             Container(
               padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFF075A47),
+                color: Speakeasy.felt,
                 borderRadius: BorderRadius.circular(28),
                 border: Border.all(color: Colors.white10),
               ),
@@ -748,7 +798,7 @@ class _SessionScreenState extends State<SessionScreen>
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  onPressed: widget.isHost
+                  onPressed: _isHost
                       ? () => _confirmPublicReveal(handId, tarot: true)
                       : widget.clientConnection!.status ==
                             ClientConnectionStatus.connected
@@ -758,12 +808,12 @@ class _SessionScreenState extends State<SessionScreen>
                   label: const Text('MONTRER MON JEU À LA TABLE'),
                 ),
             ],
-            if (widget.isHost) ...<Widget>[
+            if (_isHost) ...<Widget>[
               const SizedBox(height: 14),
               if (snapshot.phase == GamePhase.tarotPlay) ...<Widget>[
                 if (snapshot.kitty.isEmpty)
                   ElevatedButton(
-                    onPressed: () => _runHost(widget.hostServer!.revealKitty),
+                    onPressed: () => _hostCommand(TableCommand.revealKitty),
                     child: const Text('AFFICHER LE CHIEN'),
                   ),
                 const SizedBox(height: 10),
@@ -771,18 +821,17 @@ class _SessionScreenState extends State<SessionScreen>
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
                   ),
-                  onPressed: () =>
-                      _runHost(widget.hostServer!.finishTarotRound),
+                  onPressed: () => _hostCommand(TableCommand.finishTarotRound),
                   child: const Text('TERMINER LA MANCHE'),
                 ),
               ] else if (snapshot.phase == GamePhase.showdown) ...<Widget>[
                 ElevatedButton(
-                  onPressed: () => _runHost(widget.hostServer!.newHand),
+                  onPressed: () => _hostCommand(TableCommand.newHand),
                   child: const Text('NOUVELLE DONNE'),
                 ),
                 const SizedBox(height: 10),
                 TextButton.icon(
-                  onPressed: () => _runHost(widget.hostServer!.revealAllCards),
+                  onPressed: () => _hostCommand(TableCommand.revealAllCards),
                   icon: const Icon(Icons.visibility),
                   label: const Text('Révéler tous les jeux'),
                 ),
@@ -819,15 +868,42 @@ class _SessionScreenState extends State<SessionScreen>
     );
   }
 
-  VoidCallback _hostPhaseAction(GamePhase phase) => switch (phase) {
-    GamePhase.preflop => widget.hostServer!.revealFlop,
-    GamePhase.flop => widget.hostServer!.revealTurn,
-    GamePhase.turn => widget.hostServer!.revealRiver,
-    GamePhase.river => widget.hostServer!.finishHand,
-    GamePhase.tarotPlay => widget.hostServer!.finishTarotRound,
-    GamePhase.showdown => widget.hostServer!.newHand,
-    GamePhase.waiting => widget.hostServer!.startGame,
+  TableCommand _hostPhaseCommand(GamePhase phase) => switch (phase) {
+    GamePhase.preflop => TableCommand.revealFlop,
+    GamePhase.flop => TableCommand.revealTurn,
+    GamePhase.turn => TableCommand.revealRiver,
+    GamePhase.river => TableCommand.finishHand,
+    GamePhase.tarotPlay => TableCommand.finishTarotRound,
+    GamePhase.showdown => TableCommand.newHand,
+    GamePhase.waiting => TableCommand.startGame,
   };
+
+  void _hostCommand(TableCommand command, {String? playerId}) {
+    final local = widget.hostServer;
+    if (local == null) {
+      if (_connected) {
+        widget.clientConnection!.performHostCommand(
+          command,
+          playerId: playerId,
+        );
+      }
+      return;
+    }
+    _runHost(switch (command) {
+      TableCommand.startGame => local.startGame,
+      TableCommand.revealFlop => local.revealFlop,
+      TableCommand.revealTurn => local.revealTurn,
+      TableCommand.revealRiver => local.revealRiver,
+      TableCommand.finishHand => local.finishHand,
+      TableCommand.newHand => local.newHand,
+      TableCommand.revealAllCards => local.revealAllCards,
+      TableCommand.revealKitty => local.revealKitty,
+      TableCommand.finishTarotRound => local.finishTarotRound,
+      TableCommand.returnToLobby => local.returnToLobby,
+      TableCommand.changeDealer => () => local.changeDealer(playerId!),
+      TableCommand.removePlayer => () => local.removePlayer(playerId!),
+    });
+  }
 
   String _hostPhaseLabel(GameSnapshot snapshot) => switch (snapshot.phase) {
     GamePhase.preflop =>
@@ -850,7 +926,7 @@ class _SessionScreenState extends State<SessionScreen>
       final actor = snapshot.playerById(snapshot.actingPlayerId);
       return Text(
         snapshot.bettingRoundComplete
-            ? 'Tour de mise terminé.'
+            ? (_online ? 'Distribution en cours…' : 'Tour de mise terminé.')
             : actor == null
             ? 'En attente…'
             : 'En attente de ${actor.name}…',
@@ -913,7 +989,7 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   void _dispatchBetAction(BettingAction action, {int? raiseTo}) {
-    if (widget.isHost) {
+    if (widget.hostServer != null) {
       _runHost(
         () => widget.hostServer!.performHostBetAction(action, raiseTo: raiseTo),
       );
@@ -944,7 +1020,7 @@ class _SessionScreenState extends State<SessionScreen>
       ),
     );
     if (confirmed != true || !mounted || _snapshot?.handId != handId) return;
-    if (widget.isHost) {
+    if (widget.hostServer != null) {
       _runHost(() => widget.hostServer!.revealOwnCards(handId));
     } else {
       widget.clientConnection!.revealCards(handId);
@@ -959,9 +1035,20 @@ class _SessionScreenState extends State<SessionScreen>
       builder: (context) =>
           _RaiseDialog(minimum: minimum, maximum: snapshot.maxRaiseTo),
     );
-    if (amount != null && mounted) {
+    if (amount != null && mounted && _sameBettingTurn(snapshot)) {
       _dispatchBetAction(BettingAction.raise, raiseTo: amount);
     }
+  }
+
+  bool _sameBettingTurn(GameSnapshot previous) {
+    final current = _snapshot;
+    return _connected &&
+        current != null &&
+        current.handId == previous.handId &&
+        current.phase == previous.phase &&
+        current.actingPlayerId == previous.actingPlayerId &&
+        current.currentBet == previous.currentBet &&
+        current.maxRaiseTo == previous.maxRaiseTo;
   }
 
   Future<void> _confirmAllIn(GameSnapshot snapshot) async {
@@ -984,7 +1071,7 @@ class _SessionScreenState extends State<SessionScreen>
         ],
       ),
     );
-    if (confirmed == true && mounted) {
+    if (confirmed == true && mounted && _sameBettingTurn(snapshot)) {
       _dispatchBetAction(BettingAction.allIn);
     }
   }
@@ -1127,7 +1214,7 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   void _dispatchPotDeclaration(int potId, bool wins) {
-    if (widget.isHost) {
+    if (widget.hostServer != null) {
       _runHost(
         () => widget.hostServer!.declareHostPotResult(potId, wins: wins),
       );
@@ -1188,7 +1275,7 @@ class _SessionScreenState extends State<SessionScreen>
       ),
     );
     if (confirmed == true && mounted) {
-      _runHost(widget.hostServer!.returnToLobby);
+      _hostCommand(TableCommand.returnToLobby);
     }
   }
 
@@ -1217,7 +1304,7 @@ class _SessionScreenState extends State<SessionScreen>
       ),
     );
     if (playerId != null) {
-      _runHost(() => widget.hostServer!.changeDealer(playerId));
+      _hostCommand(TableCommand.changeDealer, playerId: playerId);
     }
   }
 
@@ -1246,8 +1333,9 @@ class _SessionScreenState extends State<SessionScreen>
                     ? TextButton(
                         onPressed: () {
                           Navigator.of(dialogContext).pop();
-                          _runHost(
-                            () => widget.hostServer!.removePlayer(player.id),
+                          _hostCommand(
+                            TableCommand.removePlayer,
+                            playerId: player.id,
                           );
                         },
                         child: const Text('SUPPRIMER'),
@@ -1270,14 +1358,24 @@ class _SessionScreenState extends State<SessionScreen>
     if (_leaving) return;
     _leaving = true;
     try {
+      final detachOnly =
+          _online &&
+          widget.clientConnection?.status ==
+              ClientConnectionStatus.reconnecting;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(
-            widget.isHost ? 'Fermer la table ?' : 'Quitter la table ?',
+            detachOnly
+                ? 'Quitter cet écran ?'
+                : _isHost
+                ? 'Fermer la table ?'
+                : 'Quitter la table ?',
           ),
           content: Text(
-            widget.isHost
+            detachOnly
+                ? 'Gardez le code et votre pseudo pour reprendre votre place.'
+                : _isHost
                 ? 'Tous les joueurs seront déconnectés.'
                 : 'Votre place sera libérée définitivement.',
           ),
@@ -1294,7 +1392,14 @@ class _SessionScreenState extends State<SessionScreen>
         ),
       );
       if (confirmed != true || !mounted) return;
-      if (widget.isHost) {
+      if (detachOnly ||
+          (_online &&
+              widget.clientConnection?.status ==
+                  ClientConnectionStatus.reconnecting)) {
+        Navigator.of(context).pop();
+        return;
+      }
+      if (widget.hostServer != null) {
         await widget.hostServer!.stop();
       } else {
         await widget.clientConnection!.leave();
@@ -1315,6 +1420,64 @@ class _SessionScreenState extends State<SessionScreen>
       _leaving = false;
     }
   }
+}
+
+class _OnlineInvitation extends StatelessWidget {
+  const _OnlineInvitation({required this.info});
+  final TableConnectionInfo info;
+
+  Future<void> _copy(BuildContext context, String value, String message) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          const Text('INVITATION PRIVÉE'),
+          const SizedBox(height: 4),
+          SelectableText(
+            info.manualCode,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Speakeasy.gold,
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 4,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text('Envoyez le code ou le lien à vos amis.'),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _copy(context, info.manualCode, 'Code copié'),
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('Copier le code'),
+              ),
+              FilledButton.icon(
+                onPressed: () =>
+                    _copy(context, info.inviteLink.toString(), 'Lien copié'),
+                icon: const Icon(Icons.link_rounded),
+                label: const Text('Copier le lien'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _RaiseDialog extends StatefulWidget {
@@ -1455,9 +1618,9 @@ class _HiddenTarotHand extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B3D33),
+        color: Speakeasy.felt,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF20C997)),
+        border: Border.all(color: Speakeasy.gold),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1484,7 +1647,7 @@ class _PhysicalCardsBanner extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: const Color(0xFF075A47),
+      color: Speakeasy.felt,
       borderRadius: BorderRadius.circular(24),
       border: Border.all(color: Colors.white10),
     ),

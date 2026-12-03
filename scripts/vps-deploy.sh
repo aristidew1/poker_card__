@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 build_dir="$repo_dir/build/web"
-demo_dir="$repo_dir/demo"
+demo_dir="${POKER_DEMO_DIR:-$repo_dir/demo}"
 deploy_dir=/srv/aris-poker
 revision="$(git -C "$repo_dir" rev-parse --short=12 HEAD)"
 release_id="$(date -u +%Y%m%dT%H%M%S)-${revision}-$$"
@@ -42,6 +42,29 @@ for file in "${demo_files[@]}"; do
     exit 1
   fi
 done
+
+dart_bin="${DART_BIN:-${TMPDIR:-/tmp}/flutter-${FLUTTER_VERSION:-3.44.8}/bin/cache/dart-sdk/bin/dart}"
+server_dir="$deploy_dir/server"
+server_unit=aris-poker-online.service
+server_build="$(mktemp -d)"
+trap 'rm -rf -- "$server_build"' EXIT
+(
+  cd -- "$repo_dir"
+  "$dart_bin" compile exe bin/table_server.dart -o "$server_build/table-server"
+)
+install -d -m 0755 "$server_dir"
+if ! cmp -s "$repo_dir/deploy/$server_unit" "/etc/systemd/system/$server_unit"; then
+  install -m 0644 "$repo_dir/deploy/$server_unit" "/etc/systemd/system/$server_unit"
+  systemctl daemon-reload
+fi
+if ! cmp -s "$server_build/table-server" "$server_dir/table-server"; then
+  install -m 0755 "$server_build/table-server" "$server_dir/.table-server-$$"
+  mv -Tf -- "$server_dir/.table-server-$$" "$server_dir/table-server"
+  systemctl restart "$server_unit"
+fi
+systemctl enable --now "$server_unit"
+curl --fail --silent --show-error --retry 5 --retry-connrefused \
+  http://127.0.0.1:8766/healthz >/dev/null
 
 install -d -m 0755 "$deploy_dir" "$deploy_dir/releases" "$release_dir" "$release_dir/app" "$release_dir/demo"
 cp -R -- "$build_dir/." "$release_dir/"

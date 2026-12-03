@@ -31,4 +31,22 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('distingue les liens Wi-Fi des invitations en ligne en HTTP', () {
+    const local = TableConnectionInfo(
+      host: '192.168.1.42',
+      port: 80,
+      tableId: 'ABCDEFGH',
+    );
+    final parsed = TableConnectionInfo.parse(local.localWebUrl);
+
+    expect(parsed.isOnline, isFalse);
+    expect(parsed.manualCode, local.manualCode);
+    expect(
+      TableConnectionInfo.parse(
+        'http://127.0.0.1:8766/app/?table=ABCDEFGH',
+      ).isOnline,
+      isTrue,
+    );
+  });
 }

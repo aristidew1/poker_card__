@@ -1,16 +1,39 @@
 # Local Poker
 
-Application Flutter de croupier Texas Hold'em et Tarot français en réseau local. Un téléphone
-héberge la table et les autres le rejoignent directement en Wi-Fi ou via un
-hotspot, sans backend ni connexion Internet.
+Application Flutter pour jouer au Texas Hold’em en ligne sur invitation.
+Sur mobile, elle sert aussi de croupier de Poker ou de Tarot sur le Wi-Fi local.
+
+## Jouer à la coinche
+
+Depuis la rubrique « Les jeux » du site ou l’accueil de l’app, ouvrez
+« Jouer à la coinche ». Vous formez une équipe avec un joueur virtuel, face
+à deux autres joueurs virtuels. Le jeu suit le
+[règlement détaillé de la Fédération française de Belote](https://www.ffbelote.org/documents/REGLES-DE-LA-BELOTE-COINCHEE.pdf).
+Le score cible et les contrats Sans Atout et Tout Atout se règlent avant la partie.
+
+## Jouer en ligne
+
+Créez une table privée de Texas Hold’em depuis l’app ou sur
+[poker.aristidew.com/app/](https://poker.aristidew.com/app/). Choisissez votre
+pseudo, le tapis initial et les blinds, puis partagez le code ou le lien.
+L’hôte lance la partie dès que deux joueurs sont connectés. Le serveur
+distribue les cartes, contrôle les mises, avance au flop, à la turn puis à
+la river, et calcule les gains. L’hôte lance la main suivante.
+
+Une coupure réseau laisse le joueur revenir avec les mêmes identifiants de
+session. Pour retrouver sa place après avoir fermé l’app, saisissez à nouveau
+le même pseudo et le même code sur le même appareil. Une table vide est
+conservée environ 30 minutes. Les tables existent en mémoire et prennent fin
+si le service redémarre.
 
 ## Fonctionnalités
 
 - choix du jeu à la création : Texas Hold'em ou Tarot français ;
 - Host joueur ou uniquement croupier, sans cartes dans ce second mode ;
 - Hold'em de 2 à 10 joueurs et Tarot de 3 à 5 joueurs ;
-- connexion par QR code ou code manuel ;
-- serveur WebSocket embarqué sur le téléphone Host ;
+- table privée en ligne de 2 à 10 joueurs avec code et lien d’invitation ;
+- connexion par QR code ou adresse manuelle en Wi-Fi ;
+- serveur WebSocket central en ligne et serveur embarqué en Wi-Fi ;
 - deck de 52 cartes, distribution, burn cards, flop, turn et river ;
 - deck de Tarot de 78 cartes, donne par paquets de trois et chien de 3 ou 6 cartes ;
 - Dealer aléatoire puis rotation automatique, avec correction manuelle ;
@@ -28,7 +51,7 @@ hotspot, sans backend ni connexion Internet.
 - suppression différée d'un joueur déconnecté pendant une main ;
 - interface sombre adaptée au portrait, Android et iOS préparés.
 
-En mode **cartes + jetons**, le Host calcule automatiquement la meilleure main
+En mode **cartes + jetons**, le serveur calcule automatiquement la meilleure main
 de cinq cartes parmi les sept disponibles, départage les égalités et verse les
 pots principal et secondaires. En mode **jetons seuls**, les cartes restent
 physiques : chaque joueur éligible indique sur son téléphone s'il gagne le pot,
@@ -36,7 +59,7 @@ puis le serveur le partage automatiquement entre les déclarants.
 
 ## Mélange et ordre de distribution
 
-Avant chaque main, le Host recrée le paquet complet puis utilise
+Avant chaque main, le serveur de table recrée le paquet complet puis utilise
 `List.shuffle(Random.secure())`. Lui seul conserve le paquet. Au Hold'em, la
 donne commence au premier joueur assis à gauche du Dealer et continue dans
 l'ordre des sièges : une carte par joueur, puis un deuxième tour identique. Le
@@ -69,11 +92,14 @@ Pour prévisualiser localement la vitrine 3D (`demo/`) et le client `/app/` avec
 node scripts/dev-preview.mjs
 ```
 
-Les téléphones doivent être connectés au même réseau local. Sur le Host,
-choisir **Créer une partie** ; sur les autres appareils, scanner le QR code,
-ouvrir `http://<ip-du-host>:8765/` dans le navigateur (client Web léger servi
-directement en HTTP local, sans Internet ni blocage HTTPS), ou saisir le code
-sous la forme `192.168.1.42:8765/A7F4`.
+Pour une table Wi-Fi, utilisez **Créer une table Wi-Fi** sur un mobile. Sur les
+autres appareils du même réseau, scannez son QR code, saisissez son adresse sous
+la forme `192.168.1.42:8765/A7F4` ou ouvrez `http://<ip-du-host>:8765/` dans le
+navigateur pour accéder au client servi directement en HTTP, sans Internet.
+
+Pour tester le service en local, lancez `dart run bin/table_server.dart` puis
+démarrez un client avec `--dart-define=POKER_ONLINE_WS=ws://127.0.0.1:8766/online/ws`.
+Joignez la table de test avec son code depuis un autre profil de navigateur.
 
 ## Vérifications
 
@@ -93,10 +119,11 @@ WebSocket réelle sur loopback.
 ## Architecture
 
 ```text
+bin/table_server.dart  serveur de tables en ligne
 lib/
   core/network/       protocole typé
   models/             cartes, joueurs, snapshots et connexion QR
-  services/           deck, moteur autoritaire, serveur et client
+  services/           deck, moteur partagé, salons WebSocket et client
   screens/            accueil, création, connexion, scan et session
   widgets/            cartes, board, joueurs et état réseau
 ```
@@ -108,19 +135,16 @@ révélées.
 
 ## Déploiement sur le VPS
 
-Sur `poker.aristidew.com`, l’accueil permet de jouer et d’analyser une main de
-Texas Hold’em. Le lien « Ouvrir l’app » mène au client Web Flutter sous `/app/`.
-Caddy sert ces deux interfaces statiques. Les parties locales utilisent le
-serveur de table embarqué dans l’application mobile.
-
-La migration DNS a été effectuée chez Porkbun le 12 novembre 2026. Le certificat
-public Let’s Encrypt et le parcours depuis le dashboard jusqu’au formulaire de
-connexion ont été vérifiés en HTTPS sur le VPS.
+Sur `poker.aristidew.com`, l’accueil présente un duel de démonstration en 3D.
+Le lien « Jouer en ligne » ouvre Flutter sous `/app/`. Caddy sert les deux
+interfaces et relaie `/online/ws` vers le service Dart sur `127.0.0.1:8766`.
 
 Depuis `/root/Project/Aris/poker_card__` sur le VPS :
 
 ```sh
 git pull --ff-only
+npm ci --prefix demo-app
+npm run build --prefix demo-app
 bash scripts/vercel-build.sh
 sudo bash scripts/vps-deploy.sh
 ```
@@ -129,7 +153,9 @@ Le script de compilation historique est également utilisable sans Vercel :
 il installe Flutter 3.44.8 dans `/tmp/flutter-3.44.8` si nécessaire et compile
 le client dans `build/web`. La publication assemble le client et `demo/` dans
 `/srv/aris-poker/releases/`, puis bascule atomiquement le lien `current`.
-La précédente version est conservée via le lien `previous`.
+La précédente version statique est conservée via le lien `previous`.
+Le script compile et installe aussi `aris-poker-online.service`. Il vérifie
+que le service répond avant de publier les fichiers.
 
 La vitrine 3D propose un duel de Texas Hold’em avec blindes tournantes et tapis
 reportés entre les mains. La logique du jeu et les calculs d’équité résident
@@ -172,26 +198,11 @@ sudo bash -c 'cd /srv/aris-poker && ln -s "$(readlink previous)" .rollback && mv
 ```
 
 Le moteur CanvasKit est chargé depuis les fichiers du VPS via
-`web/flutter_bootstrap.js`. Les tables sont créées dans l’app mobile. En HTTPS,
-le client Web nécessite un endpoint `wss://` pour rejoindre une partie.
+`web/flutter_bootstrap.js`. Les clients utilisent par défaut
+`wss://poker.aristidew.com/online/ws` pour les tables en ligne.
 
-## Ancien déploiement Vercel
+## Hébergement statique Vercel
 
-Le dépôt contient une cible Flutter Web et un `vercel.json` complet. Dans
-Vercel, importez le dépôt avec le preset **Other** : le script de build installe
-Flutter 3.44.8, exécute `flutter build web --release`, puis publie `build/web`.
-Aucune variable d'environnement n'est requise.
-
-La configuration peut également être vérifiée localement :
-
-```sh
-bash scripts/vercel-build.sh
-```
-
-La version Web est un client statique. La création d'une table reste réservée
-aux applications Android et iOS, car un navigateur ne peut pas ouvrir le
-serveur HTTP/WebSocket local utilisé par le Host. De plus, une page Vercel en
-HTTPS ne peut rejoindre qu'un endpoint WebSocket sécurisé (`wss://`) ; le Host
-mobile actuel expose `ws://` sur le Wi-Fi local. L'interface Web signale cette
-limitation au lieu d'échouer à la compilation ou de proposer la création d'une
-table impossible.
+`vercel.json` publie le client Flutter Web. Le serveur de tables reste sur le
+VPS. Pour cibler un autre serveur, compilez Flutter Web en définissant
+`POKER_ONLINE_WS` avec son URL WebSocket sécurisée.

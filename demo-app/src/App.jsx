@@ -879,6 +879,7 @@ export default function App() {
             </div>
             <div className="chapter-cta">
               <a className="btn btn-gold" href="#entre-amis">Jouer entre amis ↓</a>
+              <a className="btn btn-glass" href="/app/?jeu=coinche">Jouer à la coinche</a>
             </div>
           </div>
         </section>

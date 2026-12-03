@@ -1,7 +1,6 @@
-import 'dart:collection';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:collection/collection.dart';
 
 import '../models/game_state.dart';
 import '../models/player.dart';
@@ -32,7 +31,7 @@ class _PendingPot {
   final Map<String, bool> declarations = <String, bool>{};
 }
 
-class GameService extends ChangeNotifier {
+class GameService {
   GameService({
     required this.tableId,
     this.gameKind = GameKind.holdem,
@@ -57,6 +56,18 @@ class GameService extends ChangeNotifier {
             bigBlindAmount < smallBlindAmount ||
             bigBlindAmount > startingStack)) {
       throw ArgumentError('Configuration des jetons invalide.');
+    }
+  }
+
+  final _listeners = <void Function()>{};
+
+  void addListener(void Function() listener) => _listeners.add(listener);
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+  void dispose() => _listeners.clear();
+
+  void notifyListeners() {
+    for (final listener in _listeners.toList()) {
+      if (_listeners.contains(listener)) listener();
     }
   }
 
@@ -100,6 +111,7 @@ class GameService extends ChangeNotifier {
   GamePhase get phase => _phase;
   String? get dealerPlayerId => _dealerPlayerId;
   int get handNumber => _handNumber;
+  int get handId => _handId;
   int get burnCardCount => _burnCards.length;
   int get minPlayers => gameKind.minPlayers;
   int get maxPlayers => gameKind.maxPlayers;
@@ -195,9 +207,13 @@ class GameService extends ChangeNotifier {
     return player;
   }
 
-  void markDisconnected(String id) {
+  void markDisconnected(String id, {bool includeHost = false}) {
     final player = _playerById(id);
-    if (player == null || player.isHost || !player.connected) return;
+    if (player == null ||
+        (player.isHost && !includeHost) ||
+        !player.connected) {
+      return;
+    }
     player.connected = false;
     notifyListeners();
   }
@@ -935,7 +951,11 @@ class GameService extends ChangeNotifier {
       if (amount <= 0) continue;
       if (eligible.isNotEmpty) {
         final previousPot = rawPots.lastOrNull;
-        if (previousPot != null && listEquals(previousPot.eligible, eligible)) {
+        if (previousPot != null &&
+            const ListEquality<String>().equals(
+              previousPot.eligible,
+              eligible,
+            )) {
           rawPots[rawPots.length - 1] = (
             amount: previousPot.amount + amount,
             eligible: eligible,
