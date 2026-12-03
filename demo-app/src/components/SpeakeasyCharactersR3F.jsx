@@ -386,10 +386,7 @@ export function SeatedGuest3D({
   );
 }
 
-// Preload all 3D character & animation GLBs in parallel
+// Start the dealer and opponent loads together, before the scene suspends.
 useGLTF.preload('/demo/models/dealer.glb');
 useGLTF.preload('/demo/models/camille.glb');
-useGLTF.preload('/demo/models/marco.glb');
-useGLTF.preload('/demo/models/player.glb');
 useGLTF.preload('/demo/models/anim-f-idle.glb');
-useGLTF.preload('/demo/models/anim-m-idle.glb');

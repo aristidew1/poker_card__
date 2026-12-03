@@ -1,19 +1,19 @@
 @font-face {
   font-family: "DM Sans";
-  src: url("/demo/fonts/dm-sans.woff2") format("woff2");
+  src: url("/fonts/dm-sans.woff2") format("woff2");
   font-weight: 400 700;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Instrument Serif";
-  src: url("/demo/fonts/instrument-serif.woff2") format("woff2");
+  src: url("/fonts/instrument-serif.woff2") format("woff2");
   font-display: swap;
 }
 
 @font-face {
   font-family: "Instrument Serif";
-  src: url("/demo/fonts/instrument-serif-italic.woff2") format("woff2");
+  src: url("/fonts/instrument-serif-italic.woff2") format("woff2");
   font-style: italic;
   font-display: swap;
 }
@@ -88,6 +88,11 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   background: var(--obsidian);
   touch-action: pan-y;
 }
+.stage-shell.is-loading {
+  background: linear-gradient(rgba(9, 7, 5, 0.5), var(--obsidian)),
+    url("/assets/speakeasy-bg.webp") center / cover no-repeat;
+}
+.stage-shell.is-loading #stage-canvas { visibility: hidden; }
 #stage-canvas,
 #stage-canvas canvas {
   display: block;
@@ -121,6 +126,16 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
 }
 .site-header > * { pointer-events: auto; }
 .site-header.at-table { display: none; }
+.site-header.is-opening { grid-template-columns: 1fr auto; }
+.is-opening .brand { display: flex; align-items: center; gap: 7px; }
+.is-opening .brand-mark { flex: none; }
+.opening-link { justify-self: end; }
+.opening-status {
+  position: fixed;
+  inset: auto 16px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+  color: var(--gold);
+}
 
 .brand {
   width: fit-content;

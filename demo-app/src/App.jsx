@@ -1,13 +1,27 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
-import { SpeakeasySceneR3F } from './components/SpeakeasySceneR3F.jsx';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PokerGameEngine, SUIT_INFO, cardLabelFr, cardRankDisplay, describeHandWithDraws } from './lib/game-engine.js';
 import { SpeakeasyAudio } from './lib/audio-engine.js';
 
 const pctFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
 const STREET_NAMES = ['Flop', 'Turn', 'River'];
 const streetName = (street) => STREET_NAMES[street] ?? 'Préflop';
+const SpeakeasyStage = lazy(() => import('./components/SpeakeasyStage.jsx'));
+
+class StageBoundary extends React.Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError(true);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 const PHONE_CAPTIONS = {
   host: 'Le Host mélange le paquet et pilote Flop, Turn et River — aucune carte adverse ne transite sur le réseau des autres joueurs.',
@@ -70,6 +84,8 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(false);
   const [isHovering3D, setIsHovering3D] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [sceneReady, setSceneReady] = useState(false);
+  const [sceneUnavailable, setSceneUnavailable] = useState(false);
 
   const st = engine.state;
   gameMoodRef.current = busyAnimating ? { phase: 'decision', winner: null } : { phase: st.phase, winner: st.winner };
@@ -121,9 +137,7 @@ export default function App() {
     const api = sceneApiRef.current;
     if (api) {
       api.phones.setActivePhone(kind);
-      if (api.phones.previewUrls[kind]) {
-        setPhonePreviewUrl(api.phones.previewUrls[kind]);
-      }
+      setPhonePreviewUrl(api.phones.getPreviewUrl(kind));
     }
   }, []);
 
@@ -218,10 +232,10 @@ export default function App() {
 
   const handleSceneReady = useCallback(
     (api) => {
-      api.phones.setActivePhone('host');
-      if (api.phones.previewUrls.host) {
-        setPhonePreviewUrl(api.phones.previewUrls.host);
-      }
+      const phone = activePhoneRef.current;
+      api.phones.setActivePhone(phone);
+      setPhonePreviewUrl(api.phones.getPreviewUrl(phone));
+      setSceneReady(true);
       runOpeningDeal(api);
     },
     [runOpeningDeal],
@@ -270,7 +284,7 @@ export default function App() {
       }
     };
 
-    const ndc = new THREE.Vector2();
+    const ndc = { x: 0, y: 0 };
     const onPointerMove = (e) => {
       if (e.pointerType === 'touch') return;
       const stage = stageRef.current.getBoundingClientRect();
@@ -281,7 +295,8 @@ export default function App() {
 
       const api = sceneApiRef.current;
       if (!api) return;
-      ndc.set(px, -py);
+      ndc.x = px;
+      ndc.y = -py;
 
       const act = scrollActRef.current;
       setIsHovering3D(act < 0.25 ? api.hitTestHole(ndc) :
@@ -344,10 +359,10 @@ export default function App() {
       const api = sceneApiRef.current;
       if (!api) return;
       const stage = e.currentTarget.getBoundingClientRect();
-      const ndc = new THREE.Vector2(
-        ((e.clientX - stage.left) / stage.width) * 2 - 1,
-        -((e.clientY - stage.top) / stage.height) * 2 + 1,
-      );
+      const ndc = {
+        x: ((e.clientX - stage.left) / stage.width) * 2 - 1,
+        y: 1 - ((e.clientY - stage.top) / stage.height) * 2,
+      };
       const act = scrollActRef.current;
       if (act < 0.25) {
         if (api.hitTestHole(ndc)) holdPeekPointer(e);
@@ -494,39 +509,30 @@ export default function App() {
       <button type="button" className="skip-link" onClick={focusGameControls}>Aller aux actions de jeu</button>
 
       {/* Fixed Fullscreen React Three Fiber 3D Speakeasy Stage */}
-      <div className="stage-shell" id="salon" ref={stageRef} aria-hidden="true" onPointerDown={handleCanvasPointerDown}
+      <div className={`stage-shell${sceneReady && !sceneUnavailable ? '' : ' is-loading'}`} id="salon" ref={stageRef} aria-hidden="true" onPointerDown={handleCanvasPointerDown}
         onLostPointerCapture={(event) => finishPeek(event.pointerId)}>
-        <Canvas
-          id="stage-canvas"
-          className={isHovering3D ? 'is-hovering' : ''}
-          shadows
-          dpr={[1, 2]}
-          camera={{ position: [0, 0.96, 1.68], fov: 45, near: 0.08, far: 32 }}
-          gl={{
-            antialias: true,
-            powerPreference: 'high-performance',
-            alpha: false,
-            toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 0.98,
-          }}
-        >
-          <SpeakeasySceneR3F
-            sceneApiRef={sceneApiRef}
-            scrollActRef={scrollActRef}
-            pointerRef={pointerRef}
-            activePhoneRef={activePhoneRef}
-            gameMoodRef={gameMoodRef}
-            riverRef={riverRef}
-            hudDomRefs={hudDomRefs}
-            reducedMotion={reducedMotion}
-            onReady={handleSceneReady}
-          />
-        </Canvas>
+        <StageBoundary onError={setSceneUnavailable}>
+          <Suspense fallback={null}>
+            <SpeakeasyStage
+              ready={sceneReady}
+              isHovering={isHovering3D}
+              sceneApiRef={sceneApiRef}
+              scrollActRef={scrollActRef}
+              pointerRef={pointerRef}
+              activePhoneRef={activePhoneRef}
+              gameMoodRef={gameMoodRef}
+              riverRef={riverRef}
+              hudDomRefs={hudDomRefs}
+              reducedMotion={reducedMotion}
+              onReady={handleSceneReady}
+            />
+          </Suspense>
+        </StageBoundary>
         <div className="stage-vignette" />
       </div>
 
       {/* Fixed Editorial Top Navigation */}
-      <header className={`site-header${activeActIndex === 0 ? ' at-table' : ''}`}>
+      <header className={`site-header${activeActIndex === 0 && sceneReady && !sceneUnavailable ? ' at-table' : ''}`}>
         <h1 className="brand">
           <a href="#experience">
             <span className="brand-mark" aria-hidden="true">♠</span>
@@ -665,8 +671,9 @@ export default function App() {
               </div>
 
               {!isFinished && !isReplay && (
-                <p className="street-context" id="street-context">
-                  {dealingStreet !== null ? `${streetName(dealingStreet)} en cours` : busyAnimating ? 'Jetons en mouvement…' : (
+                <p className="street-context" id="street-context" role={!sceneReady || sceneUnavailable ? 'status' : undefined}>
+                  {sceneUnavailable ? 'La table 3D est indisponible.' : !sceneReady ? 'Chargement de la table…' :
+                    dealingStreet !== null ? `${streetName(dealingStreet)} en cours` : busyAnimating ? 'Jetons en mouvement…' : (
                     <>
                       <span className="portrait-redundant">{streetName(activeStreet)} · </span>
                       {st.button === 'player' ? 'Votre bouton' : 'Bouton Camille'} · Blindes 5/10 · {st.camilleStatus}

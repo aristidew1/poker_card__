@@ -145,13 +145,15 @@ npm run build --prefix demo-app
 Le résultat est écrit dans `demo/`, que le serveur de prévisualisation et le
 script de déploiement utilisent directement.
 
-Configuration initiale de Caddy :
+Installation et mise à jour de la configuration Caddy :
 
 ```sh
 sudo install -m 0644 deploy/poker.caddy /etc/caddy/aris-poker.caddy
 ```
 
-Ajouter `import /etc/caddy/aris-poker.caddy` à `/etc/caddy/Caddyfile`, puis :
+Lors de la première installation, ajouter `import /etc/caddy/aris-poker.caddy` à
+`/etc/caddy/Caddyfile`. Après chaque modification de `deploy/poker.caddy`,
+réinstaller le fichier avec la commande ci-dessus, puis valider et recharger Caddy :
 
 ```sh
 sudo caddy validate --config /etc/caddy/Caddyfile

@@ -9,13 +9,22 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preload" href="/demo/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/demo/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/demo/models/dealer.glb" as="fetch" crossorigin fetchpriority="low">
   <title>Local Poker — Prenez place à la table</title>
-  <script type="module" crossorigin src="/demo/bundle/index-D8f2QqM_.js"></script>
-  <link rel="modulepreload" crossorigin href="/demo/bundle/three-DEUTr8oc.js">
-  <link rel="modulepreload" crossorigin href="/demo/bundle/r3f-QMbhYSxk.js">
-  <link rel="stylesheet" crossorigin href="/demo/bundle/index-CvHN24f2.css">
+  <script type="module" crossorigin src="/demo/bundle/index-BmlpHCzZ.js"></script>
+  <link rel="stylesheet" crossorigin href="/demo/bundle/index-ChWD-EbJ.css">
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div class="stage-shell is-loading" aria-hidden="true"></div>
+    <header class="site-header is-opening">
+      <h1 class="brand">
+        <span class="brand-mark" aria-hidden="true">♠</span>
+        Local Poker
+      </h1>
+      <a class="btn-outline opening-link" href="/app/">Jouer en ligne <span aria-hidden="true">↗</span></a>
+    </header>
+    <p class="opening-status" role="status">Chargement de la table…</p>
+  </div>
 </body>
 </html>

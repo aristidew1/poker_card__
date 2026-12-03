@@ -150,7 +150,6 @@ export function buildPhonesSystem() {
   const phoneW = 0.145;
   const phoneH = 0.268;
   const phoneT = 0.014;
-  const previewUrls = {};
 
   function makePhone(kind, pos, rotY) {
     const pGroup = new THREE.Group();
@@ -170,7 +169,6 @@ export function buildPhonesSystem() {
     tiltGroup.add(bezel);
 
     const screenCanvas = drawPhoneScreenCanvas(kind, { revealPrivate: kind !== 'host' });
-    previewUrls[kind] = screenCanvas.toDataURL('image/png');
     const screenTex = new THREE.CanvasTexture(screenCanvas);
     screenTex.colorSpace = THREE.SRGBColorSpace;
     screenTex.anisotropy = 4;
@@ -312,7 +310,11 @@ export function buildPhonesSystem() {
     group,
     hitMeshes: phones.flatMap((p) => p.hitTargets),
     anchorByKind: Object.fromEntries(phones.map(({ kind, basePos }) => [kind, basePos])),
-    previewUrls,
+    getPreviewUrl(kind) {
+      const phone = phones.find((item) => item.kind === kind);
+      phone.previewUrl ??= phone.screenMat.map.image.toDataURL('image/png');
+      return phone.previewUrl;
+    },
     setActivePhone,
     update,
   };

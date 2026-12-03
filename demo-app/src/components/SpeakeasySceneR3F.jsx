@@ -150,6 +150,7 @@ export function SpeakeasySceneR3F({
     return o;
   }, []);
   const [dealerHands, setDealerHands] = useState(null);
+  const [loadPlayer, setLoadPlayer] = useState(false);
 
   // Configure Studio Speakeasy PBR Environment & Fog once
   useEffect(() => {
@@ -212,6 +213,8 @@ export function SpeakeasySceneR3F({
     const dt = Math.min(0.05, rawDt);
     const elapsed = state.clock.getElapsedTime();
     const scrollAct = scrollActRef.current;
+    // The full avatar is hidden in the opening first-person view.
+    if (!loadPlayer && scrollAct > 0.1) setLoadPlayer(true);
     const { x: pointerX, y: pointerY } = pointerRef.current;
 
     if (mainSpotRef.current) {
@@ -407,31 +410,39 @@ export function SpeakeasySceneR3F({
           riverRef={riverRef}
           scrollActRef={scrollActRef}
         />
-        <SeatedGuest3D
-          role="marco"
-          modelUrl="/demo/models/marco.glb"
-          animUrl="/demo/models/anim-m-idle.glb"
-          position={[1.34, -0.76, -1.05]}
-          rotationY={-0.58}
-          scale={0.96}
-          gameMoodRef={gameMoodRef}
-          chips={systems.chips}
-          riverRef={riverRef}
-          scrollActRef={scrollActRef}
-        />
-        <SeatedGuest3D
-          role="player"
-          modelUrl="/demo/models/player.glb"
-          animUrl="/demo/models/anim-m-idle.glb"
-          position={[0.0, -0.76, 1.28]}
-          rotationY={Math.PI}
-          scale={0.96}
-          gameMoodRef={gameMoodRef}
-          chips={systems.chips}
-          riverRef={riverRef}
-          scrollActRef={scrollActRef}
-        />
       </Suspense>
+      {dealerHands && (
+        <Suspense fallback={null}>
+          <SeatedGuest3D
+            role="marco"
+            modelUrl="/demo/models/marco.glb"
+            animUrl="/demo/models/anim-m-idle.glb"
+            position={[1.34, -0.76, -1.05]}
+            rotationY={-0.58}
+            scale={0.96}
+            gameMoodRef={gameMoodRef}
+            chips={systems.chips}
+            riverRef={riverRef}
+            scrollActRef={scrollActRef}
+          />
+        </Suspense>
+      )}
+      {loadPlayer && (
+        <Suspense fallback={null}>
+          <SeatedGuest3D
+            role="player"
+            modelUrl="/demo/models/player.glb"
+            animUrl="/demo/models/anim-m-idle.glb"
+            position={[0.0, -0.76, 1.28]}
+            rotationY={Math.PI}
+            scale={0.96}
+            gameMoodRef={gameMoodRef}
+            chips={systems.chips}
+            riverRef={riverRef}
+            scrollActRef={scrollActRef}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

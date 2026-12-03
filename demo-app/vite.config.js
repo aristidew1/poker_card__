@@ -9,13 +9,5 @@ export default defineConfig({
     emptyOutDir: true,
     assetsDir: 'bundle',
     chunkSizeWarningLimit: 1800,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          three: ['three', 'three-stdlib'],
-          r3f: ['@react-three/fiber', '@react-three/drei', '@react-three/postprocessing', 'postprocessing'],
-        },
-      },
-    },
   },
 });
