@@ -350,15 +350,22 @@ export function SeatedGuest3D({
     if (!groupRef.current) return;
     groupRef.current.updateMatrixWorld(true);
 
-    // 3. Solve Two-Bone Arm IK so forearms rest naturally on the padded leather table bolster / club chair!
+    // Keep the elbows and forearms clear of the padded rail.
+    rightPoleWorld.set(-0.44, 0.78, -0.14);
+    leftPoleWorld.set(0.44, 0.78, -0.14);
     if (role === 'camille') {
-      // Active player: both forearms resting gracefully on the padded leather table bolster, palms down
-      rightWristLocal.set(-0.18, 0.935, 0.29 + leanRef.current * 0.20);
-      leftWristLocal.set(0.20, 0.930, 0.26);
+      rightWristLocal.set(-0.18, 0.98, 0.29 + leanRef.current * 0.20);
+      leftWristLocal.set(0.20, 0.98, 0.26);
+      rightPoleWorld.set(-0.50, 0.98, -0.33);
+      leftPoleWorld.set(
+        THREE.MathUtils.lerp(0.46, 0.44, presenting),
+        THREE.MathUtils.lerp(0.99, 0.78, presenting),
+        THREE.MathUtils.lerp(-0.23, -0.14, presenting),
+      );
     } else if (role === 'marco') {
-      // Folded spectator: inner (left) forearm resting on the table bolster, outer (right) arm relaxed on club chair armrest
-      rightWristLocal.set(-0.31, 0.72, 0.20);
-      leftWristLocal.set(0.20, 0.930, 0.27);
+      rightWristLocal.set(-0.31, 0.74, 0.08);
+      leftWristLocal.set(0.20, 0.99, 0.25);
+      leftPoleWorld.set(0.52, 1.03, -0.35);
     } else {
       // South player: both forearms resting comfortably on the south padded leather bolster
       rightWristLocal.set(-0.21, 0.935, 0.26);
@@ -369,14 +376,18 @@ export function SeatedGuest3D({
       const { focus, wrist } = phonePose;
       wrist.set(phoneInLeftHand ? 0.20 : -0.20, 1.03 + focus * 0.13, 0.33 + focus * 0.09);
       const presentingWrist = phoneInLeftHand ? leftWristLocal : rightWristLocal;
-      presentingWrist.lerp(wrist, presenting);
+      // Marco lifts his forearm over the rail before extending it forward.
+      const lift = role === 'marco' ? smoothstep(0, 0.55, presenting) : presenting;
+      const reach = role === 'marco' ? smoothstep(0.38, 1, presenting) : presenting;
+      const height = THREE.MathUtils.lerp(presentingWrist.y, wrist.y, lift);
+      presentingWrist.lerp(wrist, reach).y = height;
     }
 
     rightWristWorld.copy(rightWristLocal).applyMatrix4(groupRef.current.matrixWorld);
     leftWristWorld.copy(leftWristLocal).applyMatrix4(groupRef.current.matrixWorld);
 
-    rightPoleWorld.set(-0.44, 0.78, -0.14).applyMatrix4(groupRef.current.matrixWorld);
-    leftPoleWorld.set(0.44, 0.78, -0.14).applyMatrix4(groupRef.current.matrixWorld);
+    rightPoleWorld.applyMatrix4(groupRef.current.matrixWorld);
+    leftPoleWorld.applyMatrix4(groupRef.current.matrixWorld);
 
     if (betting) {
       leftWristWorld.x = THREE.MathUtils.lerp(leftWristWorld.x, betting.contact.x - 0.08, betting.reach);
