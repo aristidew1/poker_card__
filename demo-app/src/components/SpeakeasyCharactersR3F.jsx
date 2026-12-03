@@ -12,6 +12,7 @@ import { useGLTF, useTexture } from '@react-three/drei';
 import { SkeletonUtils } from 'three-stdlib';
 import { indexWolf3DAvatar, solveTwoBoneArmIK } from '../lib/ik-solver.js';
 import { createDealerDeal } from '../lib/dealer-deal-3d.js';
+import { PHONE_WIDTH } from '../lib/phones3d.js';
 import { applySpeakeasyWardrobe } from '../lib/character-style.js';
 import { createCharacterEyes } from '../lib/character-eyes.js';
 
@@ -55,6 +56,7 @@ function smoothstep(edge0, edge1, x) {
 const BOARD_GAZE = new THREE.Vector3(0, 0.03, -0.07);
 const RIVER_GAZE = new THREE.Vector3(0.37, 0.025, -0.08);
 const DEALER_GAZE = new THREE.Vector3(0, 0.69, -1.23);
+const PHONE_NORMAL = new THREE.Vector3(0, 0, 1);
 const DEALER_FLOOR_Y = -0.79;
 const DEALER_STAND_Z = -1.31;
 
@@ -217,6 +219,9 @@ export function SeatedGuest3D({
   chips,
   riverRef,
   scrollActRef,
+  activePhoneRef,
+  handset,
+  reducedMotion,
 }) {
   const gltf = useGLTF(modelUrl);
   const animGltf = useGLTF(animUrl);
@@ -253,11 +258,31 @@ export function SeatedGuest3D({
   const palmDownWorld = useMemo(() => new THREE.Vector3(0, -1, 0), []);
   const gazeTarget = useMemo(() => new THREE.Vector3(), []);
   const leanRef = useRef(0.08);
+  const phonePose = useMemo(() => handset && ({
+    focus: 0,
+    wrist: new THREE.Vector3(),
+    facing: new THREE.Vector3(),
+    palm: new THREE.Vector3(),
+    up: new THREE.Vector3(),
+    thumb: new THREE.Vector3(),
+    offset: new THREE.Vector3(),
+    roll: new THREE.Quaternion(),
+  }), [handset]);
+  // They present with the hand nearest the middle of the table.
+  const phoneInLeftHand = role === 'camille';
 
   useFrame((rootState, rawDt) => {
     const dt = Math.min(MAX_FRAME_DELTA, rawDt);
     const elapsed = rootState.clock.getElapsedTime();
     const scrollAct = scrollActRef?.current ?? 0;
+    const presenting = handset
+      ? smoothstep(0.46, 0.87, scrollAct) * (1 - smoothstep(1.13, 1.57, scrollAct))
+      : 0;
+    if (handset) {
+      handset.visible = presenting > 0.015;
+      const focused = Number(activePhoneRef.current === role);
+      phonePose.focus = reducedMotion ? focused : THREE.MathUtils.damp(phonePose.focus, focused, 7, dt);
+    }
 
     // For Player (`role === 'player'`): hidden in Act I first-person POV (`scrollAct < 0.22`)
     if (role === 'player' && groupRef.current) {
@@ -272,7 +297,7 @@ export function SeatedGuest3D({
 
     // Live poker mood reactions
     const mood = gameMoodRef?.current;
-    const betting = role === 'camille' ? chips.motionFor('opponent') : null;
+    const betting = role === 'camille' && presenting === 0 ? chips.motionFor('opponent') : null;
     const riverFocus = role === 'camille' ? riverRef.current.focus : 0;
     let targetLean = 0.10;
     let smile = 0.16;
@@ -304,12 +329,13 @@ export function SeatedGuest3D({
     });
 
     // Subtle natural head turn toward table center / dealer
-    const headYaw =
+    const idleYaw =
       role === 'camille'
         ? -0.14 + Math.sin(elapsed * 0.42) * 0.04
         : role === 'marco'
           ? 0.14 + Math.cos(elapsed * 0.38) * 0.04
           : Math.sin(elapsed * 0.35) * 0.03;
+    const headYaw = THREE.MathUtils.lerp(idleYaw, phoneInLeftHand ? -0.45 : 0.45, presenting);
     rig.addBoneOffset('Head', 0.05 - leanRef.current * 0.25, headYaw, 0);
 
     rig.rotateBoneFromRest('RightShoulder', 0.05, 0.04, -0.06);
@@ -339,6 +365,13 @@ export function SeatedGuest3D({
       leftWristLocal.set(0.21, 0.935, 0.26);
     }
 
+    if (handset?.visible) {
+      const { focus, wrist } = phonePose;
+      wrist.set(phoneInLeftHand ? 0.20 : -0.20, 1.03 + focus * 0.13, 0.33 + focus * 0.09);
+      const presentingWrist = phoneInLeftHand ? leftWristLocal : rightWristLocal;
+      presentingWrist.lerp(wrist, presenting);
+    }
+
     rightWristWorld.copy(rightWristLocal).applyMatrix4(groupRef.current.matrixWorld);
     leftWristWorld.copy(leftWristLocal).applyMatrix4(groupRef.current.matrixWorld);
 
@@ -354,17 +387,50 @@ export function SeatedGuest3D({
     rFingerDir.set(0.14, -0.18, 0.97).normalize().applyQuaternion(rotQuat);
     lFingerDir.set(-0.14, -0.18, 0.97).normalize().applyQuaternion(rotQuat);
 
+    let leftPalm = palmDownWorld;
+    let rightPalm = palmDownWorld;
+    if (handset?.visible) {
+      const { facing, palm, up } = phonePose;
+      const wrist = phoneInLeftHand ? leftWristWorld : rightWristWorld;
+      facing.subVectors(rootState.camera.position, wrist).normalize();
+      up.set(phoneInLeftHand ? -0.32 : 0.32, 1, 0);
+      up.addScaledVector(facing, -up.dot(facing)).normalize();
+      const fingers = phoneInLeftHand ? lFingerDir : rFingerDir;
+      fingers.lerp(up, presenting).normalize();
+      palm.copy(palmDownWorld).lerp(facing, presenting).normalize();
+      if (phoneInLeftHand) leftPalm = palm;
+      else rightPalm = palm;
+    }
+
     solveTwoBoneArmIK(rig.bones.RightArm, rig.bones.RightForeArm, rig.bones.RightHand, rightWristWorld, rightPoleWorld, {
       fingerWorldDir: rFingerDir,
-      palmWorldNormal: palmDownWorld,
+      palmWorldNormal: rightPalm,
     });
     solveTwoBoneArmIK(rig.bones.LeftArm, rig.bones.LeftForeArm, rig.bones.LeftHand, leftWristWorld, leftPoleWorld, {
       fingerWorldDir: lFingerDir,
-      palmWorldNormal: palmDownWorld,
+      palmWorldNormal: leftPalm,
     });
 
     rig.poseHandFingers('right', { curl: 0.26, spread: 0.04, thumbCurl: 0.22 });
     rig.poseHandFingers('left', { curl: 0.28, spread: 0.04, thumbCurl: 0.22 });
+    if (handset?.visible) {
+      const handName = phoneInLeftHand ? 'LeftHand' : 'RightHand';
+      const hand = rig.bones[handName];
+      rig.poseHandFingers(phoneInLeftHand ? 'left' : 'right', {
+        curl: 0.68, indexCurl: 0.55, spread: 0.015, thumbCurl: 0.50,
+      });
+      // Align the near bezel with the thumb so the grip leaves the cards in view.
+      const { thumb, offset, roll } = phonePose;
+      hand.worldToLocal(rig.bones[`${handName}Thumb4`].getWorldPosition(thumb));
+      const direction = phoneInLeftHand ? -1 : 1;
+      roll.setFromAxisAngle(PHONE_NORMAL, direction * 0.16);
+      const depth = Math.max(0.061, thumb.z - 0.009);
+      offset.set(direction * (PHONE_WIDTH / 2 - 0.024), 0.076, depth - thumb.z);
+      offset.applyQuaternion(roll).add(thumb);
+      handset.position.copy(hand.localToWorld(offset));
+      hand.getWorldQuaternion(handset.quaternion).multiply(roll);
+      handset.updateMatrixWorld(true);
+    }
 
     const idleGlance = (elapsed + (role === 'camille' ? 0.1 : 3.1)) % 9.1;
     const glance = smoothstep(4.7, 5.1, idleGlance) * (1 - smoothstep(5.9, 6.25, idleGlance));
@@ -373,6 +439,7 @@ export function SeatedGuest3D({
     gazeTarget.lerp(BOARD_GAZE, glance * 0.8);
     if (betting) gazeTarget.lerp(betting.contact, betting.reach);
     if (riverFocus) gazeTarget.lerp(RIVER_GAZE, riverFocus);
+    if (presenting > 0) gazeTarget.lerp(rootState.camera.position, presenting * 0.85);
     updateEyes(gazeTarget, elapsed, dt);
     if (role === 'camille') {
       rig.setMorph('mouthSmileLeft', smile);

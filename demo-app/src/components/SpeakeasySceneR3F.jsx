@@ -3,7 +3,7 @@
 // floating golden dust motes, the 4-Act smooth camera spline, our 4 real full-body rigged
 // 3D characters (`DealerCharacter3D` + 3 `SeatedGuest3D`s with Two-Bone Arm IK), the PBR
 // mahogany/leather table + chairs, rigid 3D Hold'em/Tarot cards, clay chips, focusable 3D
-// QR smartphones, 3D-to-screen HUD projection, and world-space player hands.
+// handheld smartphones, 3D-to-screen HUD projection, and world-space player hands.
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -60,10 +60,9 @@ const CAMERA_ACTS = [
   { pos: new THREE.Vector3(0.0, 1.84, 3.46), look: new THREE.Vector3(0.0, 0.36, -0.28), fov: 45 },
 ];
 
-const PHONE_CAMERA_NUDGES = {
-  host: { pos: new THREE.Vector3(-0.28, -0.06, -0.14), look: new THREE.Vector3(-0.20, 0.02, 0.12) },
-  camille: { pos: new THREE.Vector3(-0.22, -0.10, -0.18), look: new THREE.Vector3(-0.18, -0.02, -0.04) },
-  marco: { pos: new THREE.Vector3(0.32, -0.08, -0.16), look: new THREE.Vector3(0.34, 0.0, -0.04) },
+const PHONE_SHOTS = {
+  camille: { pos: new THREE.Vector3(-1.22, 0.79, 0.92), look: new THREE.Vector3(-1.10, 0.47, -0.88) },
+  marco: { pos: new THREE.Vector3(1.22, 0.81, 0.92), look: new THREE.Vector3(1.10, 0.49, -0.88) },
 };
 
 function smooth01(t) {
@@ -204,7 +203,7 @@ export function SpeakeasySceneR3F({
       hitTestPhone(ndc) {
         raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObjects(systems.phones.hitMeshes, false);
-        return hits.length > 0 ? hits[0].object.userData.phoneKind || null : null;
+        return hits.find(({ object }) => object.parent.visible)?.object.userData.phoneKind ?? null;
       },
     };
     sceneApiRef.current = api;
@@ -220,6 +219,7 @@ export function SpeakeasySceneR3F({
   const currentLook = useMemo(() => CAMERA_ACTS[0].look.clone(), []);
   const tmpPos = useMemo(() => new THREE.Vector3(), []);
   const tmpLook = useMemo(() => new THREE.Vector3(), []);
+  const phoneLook = useMemo(() => new THREE.Vector3(), []);
   const projVec = useMemo(() => new THREE.Vector3(), []);
 
   // Update the shared scene before rendering.
@@ -257,15 +257,6 @@ export function SpeakeasySceneR3F({
     const aspect = size.width / Math.max(1, size.height);
     const isPortrait = aspect < 0.85;
 
-    const act2Weight = smooth01(1 - Math.abs(scrollAct - 1.0) / 0.55);
-    if (act2Weight > 0.01) {
-      const nudge = PHONE_CAMERA_NUDGES[activePhoneRef.current];
-      if (nudge) {
-        tmpPos.addScaledVector(nudge.pos, act2Weight);
-        tmpLook.addScaledVector(nudge.look, act2Weight);
-      }
-    }
-
     if (isPortrait) {
       const narrow = Math.min(1, (0.95 - aspect) / 0.5);
       tmpPos.z += narrow * THREE.MathUtils.lerp(0.45, 0.72, smooth01((scrollAct - 0.28) / 0.44));
@@ -279,8 +270,6 @@ export function SpeakeasySceneR3F({
     const nearTable = 1 - smooth01(scrollAct / 0.55);
     const shortPortrait = isPortrait ? 1 - smooth01((size.height - 555) / 280) : 0;
     if (isPhonePortrait) {
-      const phoneAnchor = systems.phones.anchorByKind[activePhoneRef.current];
-      tmpLook.x = THREE.MathUtils.lerp(tmpLook.x, phoneAnchor.x, act2Weight);
       const showcaseWeight = smooth01((scrollAct - 0.55) / 0.45) * (1 - smooth01((scrollAct - 2) / 0.65));
       tmpLook.y -= showcaseWeight * (0.13 + shortPortrait * 0.34) + nearTable * 0.14;
     }
@@ -288,6 +277,17 @@ export function SpeakeasySceneR3F({
     const midWidth = smooth01((1.65 - aspect) / 0.60) * (1 - smooth01((0.93 - aspect) / 0.24));
     tmpPos.z += nearTable * midWidth * 0.64;
     fov += nearTable * midWidth * 9.0;
+    const phoneShotWeight = smooth01((scrollAct - 0.48) / 0.46) * (1 - smooth01((scrollAct - 1.08) / 0.49));
+    if (phoneShotWeight > 0) {
+      const shot = PHONE_SHOTS[activePhoneRef.current];
+      phoneLook.copy(shot.look);
+      // The copy sits at the left on wide screens and below the phone in portrait.
+      phoneLook.x -= 0.40 * smooth01((aspect - 0.76) / 0.55);
+      if (isPortrait) phoneLook.y -= 0.18 + shortPortrait * 0.17;
+      tmpPos.lerp(shot.pos, phoneShotWeight);
+      tmpLook.lerp(phoneLook, phoneShotWeight);
+      fov = THREE.MathUtils.lerp(fov, isPortrait ? 37 : 32, phoneShotWeight);
+    }
     const river = riverRef.current;
     river.focus = reducedMotion ? 0 : THREE.MathUtils.damp(river.focus, Number(river.active), 8, dt);
     if (!river.active && river.focus < 0.003) river.focus = 0;
@@ -323,7 +323,7 @@ export function SpeakeasySceneR3F({
     camera.lookAt(currentLook);
     camera.updateMatrixWorld();
 
-    // 2. Update 3D cards, chips, phones, south chair visibility & POV 3D skeletal hands
+    // 2. Update 3D cards, chips, south chair visibility & POV 3D skeletal hands
     if (systems.table.southChair) {
       systems.table.southChair.visible = scrollAct > 0.22;
     }
@@ -335,7 +335,6 @@ export function SpeakeasySceneR3F({
     systems.cards.setPocketPosition(pocketCenter, pocketDepth, pocketLift);
     systems.cards.update(dt, elapsed, scrollAct, reducedMotion);
     systems.chips.update(dt);
-    systems.phones.update(elapsed, dt, scrollAct);
     systems.playerRig.update(scrollAct, camera);
 
     // 3. Project 3D HUD badges cleanly to screen coordinates with zero React state re-render churn
@@ -429,6 +428,9 @@ export function SpeakeasySceneR3F({
           chips={systems.chips}
           riverRef={riverRef}
           scrollActRef={scrollActRef}
+          activePhoneRef={activePhoneRef}
+          handset={systems.phones.handsets.camille}
+          reducedMotion={reducedMotion}
         />
       </Suspense>
       {dealerHands && (
@@ -444,6 +446,9 @@ export function SpeakeasySceneR3F({
             chips={systems.chips}
             riverRef={riverRef}
             scrollActRef={scrollActRef}
+            activePhoneRef={activePhoneRef}
+            handset={systems.phones.handsets.marco}
+            reducedMotion={reducedMotion}
           />
         </Suspense>
       )}

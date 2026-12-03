@@ -24,9 +24,8 @@ class StageBoundary extends React.Component {
 }
 
 const PHONE_CAPTIONS = {
-  host: 'Le Host mélange le paquet et pilote Flop, Turn et River — aucune carte adverse ne transite sur le réseau des autres joueurs.',
-  camille: 'Camille reçoit uniquement sa propre main sur le Wi-Fi local. Son écran reste strictement privé autour de la table.',
-  marco: 'Marco rejoint en un scan QR, suit le tableau en temps réel et contrôle sa main sans aucune connexion Internet.',
+  camille: 'Camille a un brelan de dames au flop. À elle de répondre à une mise de 20 jetons.',
+  marco: 'Marco a le 10 et le 9 de pique. Il attend la décision de Camille.',
 };
 
 export default function App() {
@@ -41,7 +40,7 @@ export default function App() {
   const sceneApiRef = useRef(null);
   const scrollActRef = useRef(0);
   const pointerRef = useRef({ x: 0, y: 0 });
-  const activePhoneRef = useRef('host');
+  const activePhoneRef = useRef('camille');
   const selectedModeRef = useRef('holdem');
   const gameMoodRef = useRef({ phase: 'decision', winner: null });
   const peekInputRef = useRef(null);
@@ -79,7 +78,7 @@ export default function App() {
   const [dealingStreet, setDealingStreet] = useState(-1);
   const [presentedStreet, setPresentedStreet] = useState(-1);
   const [raiseInput, setRaiseInput] = useState(null);
-  const [selectedPhone, setSelectedPhone] = useState('host');
+  const [selectedPhone, setSelectedPhone] = useState('camille');
   const [phonePreviewUrl, setPhonePreviewUrl] = useState('');
   const [selectedMode, setSelectedMode] = useState('holdem');
   const [soundOn, setSoundOn] = useState(false);
@@ -138,7 +137,6 @@ export default function App() {
     setSelectedPhone(kind);
     const api = sceneApiRef.current;
     if (api) {
-      api.phones.setActivePhone(kind);
       setPhonePreviewUrl(api.phones.getPreviewUrl(kind));
     }
   }, []);
@@ -236,7 +234,6 @@ export default function App() {
   const handleSceneReady = useCallback(
     (api) => {
       const phone = activePhoneRef.current;
-      api.phones.setActivePhone(phone);
       setPhonePreviewUrl(api.phones.getPreviewUrl(phone));
       setSceneReady(true);
       runOpeningDeal(api);
@@ -797,17 +794,15 @@ export default function App() {
         {/* ACT II */}
         <section className="act act-salon" id="salon-details" aria-labelledby="title-salon">
           <div className="chapter-card">
-            <span className="eyebrow">Mode Wi-Fi · Poker et Tarot</span>
-            <h2 id="title-salon">Bienvenue à <em>notre table.</em></h2>
+            <span className="eyebrow">Une main de Texas Hold’em</span>
+            <h2 id="title-salon">La partie <em>est lancée.</em></h2>
             <p className="chapter-lead">
-              Un téléphone crée la table et affiche son QR code. Vos amis scannent sur le même Wi-Fi :
-              chacun reçoit uniquement ses deux cartes privées pendant que vos vrais jetons restent sur le tapis.
+              Un même flop, un même pot. Camille et Marco vous montrent chacun leur main.
             </p>
-            <div className="phone-switcher" role="group" aria-label="Inspecter les téléphones sur la table">
+            <div className="phone-switcher" role="group" aria-label="Choisir le joueur qui présente son téléphone">
               {[
-                ['host', 'Téléphone Host (QR)'],
-                ['camille', 'Écran de Camille'],
-                ['marco', 'Écran de Marco'],
+                ['camille', 'Camille'],
+                ['marco', 'Marco'],
               ].map(([kind, label]) => (
                 <button
                   key={kind}
@@ -817,7 +812,7 @@ export default function App() {
                   aria-pressed={selectedPhone === kind}
                   onClick={() => {
                     selectPhone(kind);
-                    audio.playChipTap(kind === 'camille' ? -0.4 : kind === 'marco' ? 0.4 : 0);
+                    audio.playChipTap(kind === 'camille' ? -0.4 : 0.4);
                   }}
                 >
                   {label}
@@ -830,12 +825,12 @@ export default function App() {
                   id="phone-preview-img"
                   className="phone-preview-img"
                   src={phonePreviewUrl}
-                  alt="Aperçu haute définition de l’écran sélectionné"
+                  alt={`Écran de ${selectedPhone === 'camille' ? 'Camille' : 'Marco'} au flop, pot de 110 jetons`}
                   width="68"
                   height="124"
                 />
               )}
-              <p className="phone-caption" id="phone-caption">{PHONE_CAPTIONS[selectedPhone]}</p>
+              <p className="phone-caption" id="phone-caption" aria-live="polite">{PHONE_CAPTIONS[selectedPhone]}</p>
             </div>
             <div className="chapter-cta">
               <a className="btn btn-gold" href="#les-jeux">Découvrir les jeux ↓</a>
