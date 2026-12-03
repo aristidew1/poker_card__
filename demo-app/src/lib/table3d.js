@@ -358,15 +358,17 @@ export function buildSpeakeasyClubChair({
   // Brushed-brass upholstery nailhead studs along the crest curve
   const studGeo = new THREE.SphereGeometry(0.0062, 8, 8);
   const studCount = 15;
+  const studs = new THREE.InstancedMesh(studGeo, chairBrass, studCount - 1);
+  const studTransform = new THREE.Matrix4();
   for (let i = 1; i < studCount; i++) {
     const t = i / studCount;
     const p = crestCurve.getPoint(t);
-    const stud = new THREE.Mesh(studGeo, chairBrass);
     // Offset slightly outward & upward along the crest rim so they catch warm sconce glints
     const radialLen = Math.hypot(p.x, p.z) || 1;
-    stud.position.set(p.x + (p.x / radialLen) * 0.022, p.y + 0.018, p.z + (p.z / radialLen) * 0.022);
-    chair.add(stud);
+    studTransform.makeTranslation(p.x + (p.x / radialLen) * 0.022, p.y + 0.018, p.z + (p.z / radialLen) * 0.022);
+    studs.setMatrixAt(i - 1, studTransform);
   }
+  chair.add(studs);
 
   // 7. Curved leather/mahogany side armrest bolsters sweeping down to the front posts
   for (const side of [-1, 1]) {
@@ -392,9 +394,10 @@ function buildWhiskeyTumbler() {
     color: 0xffffff,
     roughness: 0.08,
     metalness: 0.02,
-    transmission: 0.72,
+    // Alpha blending keeps the small glasses translucent in the main render pass.
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.30,
+    depthWrite: false,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
   });
@@ -664,14 +667,14 @@ export function buildPokerTable() {
   cupRingGeo.rotateX(Math.PI / 2);
   const cupWellGeo = new THREE.CylinderGeometry(0.041, 0.038, 0.018, 20);
   const cupWellMat = new THREE.MeshStandardMaterial({ color: 0x090605, roughness: 0.4, metalness: 0.6 });
-  for (const [cx, cz] of cupPositions) {
-    const ring = new THREE.Mesh(cupRingGeo, brassMat);
-    ring.position.set(cx, 0.022, cz);
-    group.add(ring);
-    const well = new THREE.Mesh(cupWellGeo, cupWellMat);
-    well.position.set(cx, 0.014, cz);
-    group.add(well);
-  }
+  const cupRings = new THREE.InstancedMesh(cupRingGeo, brassMat, cupPositions.length);
+  const cupWells = new THREE.InstancedMesh(cupWellGeo, cupWellMat, cupPositions.length);
+  const cupTransform = new THREE.Matrix4();
+  cupPositions.forEach(([cx, cz], index) => {
+    cupRings.setMatrixAt(index, cupTransform.makeTranslation(cx, 0.022, cz));
+    cupWells.setMatrixAt(index, cupTransform.makeTranslation(cx, 0.014, cz));
+  });
+  group.add(cupRings, cupWells);
 
   // 6B. Subtle Speakeasy table props: amber whiskey tumblers in Camille's & Marco's cupholders + brass card protector
   const tumblerCamille = buildWhiskeyTumbler();

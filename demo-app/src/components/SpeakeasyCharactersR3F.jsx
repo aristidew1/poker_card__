@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { MAX_FRAME_DELTA } from '../lib/render-quality.js';
 import { useGLTF, useTexture } from '@react-three/drei';
 import { SkeletonUtils } from 'three-stdlib';
 import { indexWolf3DAvatar, solveTwoBoneArmIK } from '../lib/ik-solver.js';
@@ -137,7 +138,7 @@ export function DealerCharacter3D({ deck, chips, onReady }) {
   const gazeTarget = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock, camera }, rawDt) => {
-    const dt = Math.min(0.05, rawDt);
+    const dt = Math.min(MAX_FRAME_DELTA, rawDt);
     const elapsed = clock.getElapsedTime();
     deal.advance(dt);
     const { arm, grip, yaw } = deal.pose;
@@ -254,7 +255,7 @@ export function SeatedGuest3D({
   const leanRef = useRef(0.08);
 
   useFrame((rootState, rawDt) => {
-    const dt = Math.min(0.05, rawDt);
+    const dt = Math.min(MAX_FRAME_DELTA, rawDt);
     const elapsed = rootState.clock.getElapsedTime();
     const scrollAct = scrollActRef?.current ?? 0;
 

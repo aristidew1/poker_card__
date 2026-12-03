@@ -14,6 +14,7 @@ import { buildCardsSystem, setCardMaxAnisotropy } from '../lib/cards3d.js';
 import { buildChipsSystem } from '../lib/chips3d.js';
 import { buildPhonesSystem } from '../lib/phones3d.js';
 import { buildPlayerHandsRig } from '../lib/pov-rig-builder.js';
+import { createRenderQuality, MAX_FRAME_DELTA } from '../lib/render-quality.js';
 import { useGLTF } from '@react-three/drei';
 import { SpeakeasyBackdrop, DealerCharacter3D, SeatedGuest3D } from './SpeakeasyCharactersR3F.jsx';
 
@@ -136,12 +137,25 @@ export function SpeakeasySceneR3F({
   hudDomRefs,
   reducedMotion,
   onReady,
+  onQualityChange,
 }) {
-  const { gl, scene, camera, size, setDpr } = useThree();
+  const { gl, scene, camera, size } = useThree();
   const isPhonePortrait = size.width <= 720 && size.height >= size.width;
+  const quality = useMemo(createRenderQuality, []);
+  const shadowFrames = useRef(0);
+  const baseDpr = Math.min(
+    window.devicePixelRatio || 1,
+    isPhonePortrait ? 1.5 : 2,
+    Math.sqrt(2_500_000 / Math.max(1, size.width * size.height)),
+  );
   useEffect(() => {
-    setDpr(isPhonePortrait ? [1, 1.5] : [1, 2]);
-  }, [isPhonePortrait, setDpr]);
+    onQualityChange(baseDpr * quality.profile.resolution, Boolean(quality.profile.lightweight));
+  }, [baseDpr, onQualityChange, quality]);
+  useEffect(() => {
+    const resetSamples = () => quality.resume();
+    document.addEventListener('visibilitychange', resetSamples);
+    return () => document.removeEventListener('visibilitychange', resetSamples);
+  }, [quality]);
   const longSleeveAvatar = useGLTF('/demo/models/dealer.glb').scene;
   const mainSpotRef = useRef();
   const spotTarget = useMemo(() => {
@@ -210,15 +224,24 @@ export function SpeakeasySceneR3F({
 
   // Update the shared scene before rendering.
   useFrame((state, rawDt) => {
-    const dt = Math.min(0.05, rawDt);
+    if (quality.sample(rawDt)) {
+      onQualityChange(baseDpr * quality.profile.resolution, Boolean(quality.profile.lightweight));
+    }
+    const dt = Math.min(MAX_FRAME_DELTA, rawDt);
     const elapsed = state.clock.getElapsedTime();
     const scrollAct = scrollActRef.current;
     // The full avatar is hidden in the opening first-person view.
     if (!loadPlayer && scrollAct > 0.1) setLoadPlayer(true);
     const { x: pointerX, y: pointerY } = pointerRef.current;
 
-    if (mainSpotRef.current) {
-      mainSpotRef.current.intensity = 7.5 + Math.sin(elapsed * 1.8) * 0.17 + Math.cos(elapsed * 3.0) * 0.09;
+    const spot = mainSpotRef.current;
+    if (spot) {
+      spot.intensity = 7.5 + Math.sin(elapsed * 1.8) * 0.17 + Math.cos(elapsed * 3.0) * 0.09;
+      shadowFrames.current++;
+      if (spot.shadow.map === null || shadowFrames.current >= quality.profile.shadowEvery) {
+        spot.shadow.needsUpdate = true;
+        shadowFrames.current = 0;
+      }
     }
 
     // 1. Evaluate 4-Act Camera Spline + Act II Phone Focus + Portrait Framing
@@ -245,14 +268,12 @@ export function SpeakeasySceneR3F({
 
     if (isPortrait) {
       const narrow = Math.min(1, (0.95 - aspect) / 0.5);
-      tmpPos.z += narrow * (scrollAct < 0.5 ? 0.45 : 0.72);
+      tmpPos.z += narrow * THREE.MathUtils.lerp(0.45, 0.72, smooth01((scrollAct - 0.28) / 0.44));
       tmpPos.y += narrow * 0.24;
       fov += narrow * 11;
       tmpLook.x *= 1 - narrow * 0.92;
       tmpPos.x *= 1 - narrow * 0.85;
-      if (scrollAct > 0.55 && scrollAct < 2.6) {
-        tmpLook.y -= narrow * 0.24;
-      }
+      tmpLook.y -= narrow * 0.24 * smooth01((scrollAct - 0.42) / 0.26) * (1 - smooth01((scrollAct - 2.4) / 0.4));
     }
 
     const nearTable = 1 - smooth01(scrollAct / 0.55);
@@ -349,8 +370,6 @@ export function SpeakeasySceneR3F({
     state.gl.render(state.scene, state.camera);
   }, 1);
 
-  const isMobileShadow = size.width < 768;
-
   return (
     <>
       {/* Calibrated Speakeasy Chiaroscuro Lighting Rig */}
@@ -367,8 +386,9 @@ export function SpeakeasySceneR3F({
         position={[0, 3.05, 0.16]}
         target={spotTarget}
         castShadow
-        shadow-mapSize-width={isMobileShadow ? 1024 : 2048}
-        shadow-mapSize-height={isMobileShadow ? 1024 : 2048}
+        shadow-autoUpdate={false}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
         shadow-camera-near={0.8}
         shadow-camera-far={7.5}
         shadow-bias={-0.0004}

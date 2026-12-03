@@ -137,6 +137,18 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   color: var(--gold);
 }
 
+/* Preserve contrast without compositing blur over the animated scene. */
+#root:has(#stage-canvas.is-lightweight) {
+  --glass: var(--glass-strong);
+}
+#root:has(#stage-canvas.is-lightweight) :is(
+  .chapter-nav, .icon-btn, .btn-outline, .seat-pill, .pot-pill,
+  .decision-dock, .chapter-card, .return-pill
+),
+#root:has(#stage-canvas.is-lightweight) .app-dialog::backdrop {
+  backdrop-filter: none;
+}
+
 .brand {
   width: fit-content;
   font: clamp(1.5rem, 2.2vw, 2rem)/1 var(--serif);

@@ -42,6 +42,7 @@ export default function App() {
   const scrollActRef = useRef(0);
   const pointerRef = useRef({ x: 0, y: 0 });
   const activePhoneRef = useRef('host');
+  const selectedModeRef = useRef('holdem');
   const gameMoodRef = useRef({ phase: 'decision', winner: null });
   const peekInputRef = useRef(null);
   const peekTimerRef = useRef(null);
@@ -115,6 +116,7 @@ export default function App() {
 
   const setShowcaseMode = useCallback(
     (mode) => {
+      selectedModeRef.current = mode;
       setSelectedMode(mode);
       const api = sceneApiRef.current;
       if (!api) return;
@@ -209,6 +211,7 @@ export default function App() {
       const button = engine.state.button;
       api.table.dealerButton.position.set(button === 'player' ? -0.46 : -0.59, 0.012, button === 'player' ? 0.39 : -0.27);
       api.table.shoeGroup.visible = true;
+      selectedModeRef.current = 'holdem';
       setSelectedMode('holdem');
 
       const totals = engine.getChipTotals();
@@ -243,19 +246,23 @@ export default function App() {
 
   // Scroll & Pointer Listeners
   useEffect(() => {
+    const stage = stageRef.current;
     const scrollTrack = scrollTrackRef.current;
     const acts = Array.from(scrollTrack.children);
+    let stageBounds;
     let actTops;
-    const measureActs = () => {
+    const measureLayout = () => {
+      stageBounds = stage.getBoundingClientRect();
       actTops = acts.map((act) => act.offsetTop);
       computeScroll();
     };
 
     const computeScroll = () => {
       const last = actTops.length - 1;
-      const next = actTops.findIndex((top) => top > window.scrollY);
+      const scrollY = window.scrollY;
+      const next = actTops.findIndex((top) => top > scrollY);
       const actFloat = next < 0 ? last : next === 0 ? 0 :
-        next - 1 + (window.scrollY - actTops[next - 1]) / (actTops[next] - actTops[next - 1]);
+        next - 1 + (scrollY - actTops[next - 1]) / (actTops[next] - actTops[next - 1]);
       scrollActRef.current = actFloat;
       if (actFloat >= 0.25) finishPeek();
       if (progressBarRef.current) {
@@ -265,50 +272,42 @@ export default function App() {
       setActiveActIndex(Math.max(0, Math.min(3, Math.round(actFloat))));
       audio.setScrollAmbience(Math.min(1, actFloat / 2));
 
-      if (actFloat < 1.35) {
-        setSelectedMode((prev) => {
-          if (prev === 'tarot') {
-            const api = sceneApiRef.current;
-            if (api) {
-              api.cards.setShowcaseMode('holdem');
-              api.dealerHands.setShowcaseMode('holdem');
-              api.chips.group.visible = true;
-              api.table.dealerButton.visible = true;
-              api.table.shoeGroup.visible = true;
-              api.cards.syncHandImmediate(engine.state);
-            }
-            return 'holdem';
-          }
-          return prev;
-        });
+      if (actFloat < 1.35 && selectedModeRef.current === 'tarot') {
+        setShowcaseMode('holdem');
       }
     };
 
     const ndc = { x: 0, y: 0 };
-    const onPointerMove = (e) => {
-      if (e.pointerType === 'touch') return;
-      const stage = stageRef.current.getBoundingClientRect();
-      const px = ((e.clientX - stage.left) / stage.width) * 2 - 1;
-      const py = ((e.clientY - stage.top) / stage.height) * 2 - 1;
-      pointerRef.current.x = px;
-      pointerRef.current.y = py;
-
+    let pointerFrame = 0;
+    let hovering = false;
+    const updatePointerHover = () => {
+      pointerFrame = 0;
       const api = sceneApiRef.current;
       if (!api) return;
-      ndc.x = px;
-      ndc.y = -py;
-
+      ndc.x = pointerRef.current.x;
+      ndc.y = -pointerRef.current.y;
       const act = scrollActRef.current;
-      setIsHovering3D(act < 0.25 ? api.hitTestHole(ndc) :
-        act > 0.55 && act < 1.65 && Boolean(api.hitTestPhone(ndc)));
+      const hit = act < 0.25 ? api.hitTestHole(ndc) :
+        act > 0.55 && act < 1.65 && Boolean(api.hitTestPhone(ndc));
+      if (hit !== hovering) {
+        hovering = hit;
+        setIsHovering3D(hit);
+      }
+    };
+    const onPointerMove = (e) => {
+      if (e.pointerType === 'touch') return;
+      pointerRef.current.x = ((e.clientX - stageBounds.left) / stageBounds.width) * 2 - 1;
+      pointerRef.current.y = ((e.clientY - stageBounds.top) / stageBounds.height) * 2 - 1;
+      if (!pointerFrame) pointerFrame = requestAnimationFrame(updatePointerHover);
     };
 
     const releasePointer = (event) => finishPeek(event.pointerId);
     const releaseAll = () => finishPeek();
     const handleVisibility = () => { if (document.hidden) finishPeek(); };
-    measureActs();
-    const actObserver = new ResizeObserver(measureActs);
-    acts.forEach((act) => actObserver.observe(act));
+    measureLayout();
+    const layoutObserver = new ResizeObserver(measureLayout);
+    layoutObserver.observe(stage);
+    acts.forEach((act) => layoutObserver.observe(act));
     window.addEventListener('pointerup', releasePointer);
     window.addEventListener('pointercancel', releasePointer);
     window.addEventListener('blur', releaseAll);
@@ -320,7 +319,8 @@ export default function App() {
     }
     return () => {
       window.removeEventListener('scroll', computeScroll);
-      actObserver.disconnect();
+      layoutObserver.disconnect();
+      cancelAnimationFrame(pointerFrame);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', releasePointer);
       window.removeEventListener('pointercancel', releasePointer);
@@ -328,7 +328,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       clearTimeout(peekTimerRef.current);
     };
-  }, [audio, engine, finishPeek]);
+  }, [audio, finishPeek, setShowcaseMode]);
 
   const holdPeekPointer = useCallback((event) => {
     if (event.button !== 0 || !event.isPrimary || !startPeek(event.pointerId)) return;
