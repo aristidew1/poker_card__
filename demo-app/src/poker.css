@@ -198,8 +198,15 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   border: 1px solid var(--brass);
   background: rgba(20, 42, 32, 0.92);
   color: var(--brass);
-  font: 1.08rem/1 Georgia, serif;
+  font-size: 1.08rem;
   box-shadow: inset 0 0 0 3px rgba(8, 22, 16, 0.9);
+}
+.brand-mark::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  mask: url("/assets/spade.svg") center / contain no-repeat;
 }
 
 .chapter-nav {

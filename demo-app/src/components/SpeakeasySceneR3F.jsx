@@ -272,6 +272,8 @@ export function SpeakeasySceneR3F({
     if (isPhonePortrait) {
       const showcaseWeight = smooth01((scrollAct - 0.55) / 0.45) * (1 - smooth01((scrollAct - 2) / 0.65));
       tmpLook.y -= showcaseWeight * (0.13 + shortPortrait * 0.34) + nearTable * 0.14;
+      const gamesWeight = 1 - smooth01(Math.abs(scrollAct - 2) / 0.55);
+      tmpLook.y -= gamesWeight * (0.5 + shortPortrait * 0.14);
     }
     if (isPortrait) tmpLook.y -= nearTable * (0.105 + 0.35 * shortPortrait);
     const midWidth = smooth01((1.65 - aspect) / 0.60) * (1 - smooth01((0.93 - aspect) / 0.24));

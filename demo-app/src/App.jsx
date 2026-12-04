@@ -538,7 +538,7 @@ export default function App() {
       <header className={`site-header${activeActIndex === 0 && sceneReady && !sceneUnavailable ? ' at-table' : ''}`}>
         <h1 className="brand">
           <a href="#experience">
-            <span className="brand-mark" aria-hidden="true">♠</span>
+            <span className="brand-mark" aria-hidden="true" />
             <span>Local Poker</span>
           </a>
         </h1>
