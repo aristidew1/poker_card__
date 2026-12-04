@@ -46,23 +46,28 @@
 html { scroll-behavior: smooth; }
 
 @media (pointer: fine) and (forced-colors: none) {
+  html {
+    --scroll-thumb: #587a68;
+    --scroll-thumb-active: #87b79e;
+  }
+
   @supports not selector(::-webkit-scrollbar) {
     html {
-      scrollbar-color: var(--brass) var(--obsidian);
+      scrollbar-color: var(--scroll-thumb) transparent;
       scrollbar-width: thin;
     }
   }
 
-  ::-webkit-scrollbar { width: 12px; height: 12px; }
-  ::-webkit-scrollbar-track { background: var(--obsidian); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner { background: transparent; }
   ::-webkit-scrollbar-thumb {
-    border: 2px solid var(--obsidian);
+    border: 2px solid transparent;
     border-radius: 999px;
-    background: var(--brass);
+    background: var(--scroll-thumb) padding-box;
   }
   ::-webkit-scrollbar-thumb:hover,
-  ::-webkit-scrollbar-thumb:active { background: var(--mint); }
-  ::-webkit-scrollbar-corner { background: var(--obsidian); }
+  ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-active); }
 }
 
 body {
@@ -925,7 +930,7 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   .btn { min-height: 40px; padding: 7px 8px; font-size: 0.78rem; }
   .pot-pill { font-size: 0.72rem; padding: 4px 9px 4px 5px; }
 
-  /* Keep upper ~50% of viewport open on mobile Acts II & III so 3D phones & Tarot stay visible! */
+  /* Keep the 3D preview visible above the cards on mobile. */
   .act-salon,
   .act-games {
     padding-bottom: 14px;
@@ -946,7 +951,7 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   .phone-inspector { margin-top: 9px; padding-top: 9px; gap: 10px; }
   .phone-preview-img { width: 52px; height: 94px; }
   .phone-caption { font-size: 0.76rem; }
-  .game-switcher { margin-top: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-switcher { margin-top: 10px; }
   .mode-card { padding: 9px 10px; }
   .mode-card strong { font-size: 1.15rem; }
   .mode-card span { font-size: 0.72rem; }
@@ -1117,6 +1122,9 @@ h1, h2 { font-family: var(--serif); font-weight: 400; }
   .pillars span { font-size: 0.8rem; }
   .chapter-cta { display: grid; }
   .chapter-cta-center { justify-content: stretch; }
+  .act-games .chapter-cta { display: flex; }
+  .act-games .chapter-cta .btn { flex: 1 1 40%; }
+  .act-games .chapter-cta .btn-primary { flex-basis: 100%; }
   .chapter-cta .btn,
   .dialog-actions .btn { white-space: normal; text-align: center; }
   .pillars > div { display: grid; grid-template-columns: 1fr 1.45fr; gap: 8px; align-items: baseline; }

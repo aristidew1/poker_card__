@@ -55,15 +55,12 @@ abstract final class Speakeasy {
         thumbColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.hovered) ||
                   states.contains(WidgetState.dragged)
-              ? mint
-              : brass;
+              ? const Color(0xFF87B79E)
+              : const Color(0xFF587A68);
         }),
-        thickness: const WidgetStatePropertyAll(8),
+        thickness: const WidgetStatePropertyAll(6),
         radius: const Radius.circular(999),
         crossAxisMargin: 2,
-        trackVisibility: const WidgetStatePropertyAll(true),
-        trackColor: const WidgetStatePropertyAll(background),
-        trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       textTheme: text.copyWith(
         displayLarge: text.displayLarge?.copyWith(fontFamily: serif),

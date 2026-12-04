@@ -643,6 +643,23 @@ export function buildCardsSystem(deck) {
   }
   group.add(tarotGroup);
 
+  // Four face-up cards form a Coinche trick with hearts as trumps.
+  const coincheGroup = new THREE.Group();
+  coincheGroup.visible = false;
+  const coincheTrick = [
+    { code: 'AC', x: -0.08, z: 0.13, yaw: -0.08 },
+    { code: '9H', x: -0.23, z: -0.03, yaw: 1.38 },
+    { code: 'TC', x: -0.07, z: -0.19, yaw: 3.04 },
+    { code: 'JH', x: 0.09, z: -0.02, yaw: -1.42 },
+  ];
+  coincheTrick.forEach(({ code, x, z, yaw }, index) => {
+    const card = createRigidCard(code);
+    card.group.position.set(x, 0.005 + index * 0.002, z);
+    card.group.rotation.y = yaw;
+    coincheGroup.add(card.group);
+  });
+  group.add(coincheGroup);
+
   const slides = [];
   const cardsInMotion = new Set();
   const playerCardArrived = [false, false];
@@ -800,9 +817,9 @@ export function buildCardsSystem(deck) {
 
   function setShowcaseMode(mode) {
     showcaseMode = mode;
-    const isTarot = mode === 'tarot';
-    tarotGroup.visible = isTarot;
-    if (isTarot) {
+    tarotGroup.visible = mode === 'tarot';
+    coincheGroup.visible = mode === 'coinche';
+    if (mode !== 'holdem') {
       boardSlots.forEach((s) => { s.card.group.visible = false; });
       camilleCards.forEach((c) => { c.group.visible = false; });
       playerTableCards.forEach((c) => { c.group.visible = false; });

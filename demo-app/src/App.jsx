@@ -28,6 +28,12 @@ const PHONE_CAPTIONS = {
   marco: 'Marco a le 10 et le 9 de pique. Il attend la décision de Camille.',
 };
 
+const SHOWCASE_GAMES = [
+  { mode: 'holdem', title: 'Texas Hold’em', detail: '2 à 10 joueurs · Cartes, jetons ou les deux' },
+  { mode: 'tarot', title: 'Tarot français', detail: '3 à 5 joueurs · 78 cartes, atouts, Excuse et chien' },
+  { mode: 'coinche', title: 'Coinche', detail: '4 joueurs · 32 cartes, deux équipes' },
+];
+
 export default function App() {
   const engine = useMemo(() => new PokerGameEngine(), []);
   const audio = useMemo(() => new SpeakeasyAudio(), []);
@@ -119,13 +125,13 @@ export default function App() {
       setSelectedMode(mode);
       const api = sceneApiRef.current;
       if (!api) return;
-      const isTarot = mode === 'tarot';
+      const isHoldem = mode === 'holdem';
       api.cards.setShowcaseMode(mode);
       api.dealerHands.setShowcaseMode(mode);
-      api.chips.group.visible = !isTarot;
-      api.table.dealerButton.visible = !isTarot;
-      api.table.shoeGroup.visible = !isTarot;
-      if (!isTarot) {
+      api.chips.group.visible = isHoldem;
+      api.table.dealerButton.visible = isHoldem;
+      api.table.shoeGroup.visible = isHoldem;
+      if (isHoldem) {
         api.cards.syncHandImmediate(engine.state);
       }
     },
@@ -269,7 +275,7 @@ export default function App() {
       setActiveActIndex(Math.max(0, Math.min(3, Math.round(actFloat))));
       audio.setScrollAmbience(Math.min(1, actFloat / 2));
 
-      if (actFloat < 1.35 && selectedModeRef.current === 'tarot') {
+      if (actFloat < 1.35 && selectedModeRef.current !== 'holdem') {
         setShowcaseMode('holdem');
       }
     };
@@ -841,41 +847,27 @@ export default function App() {
         {/* ACT III */}
         <section className="act act-games" id="les-jeux" aria-labelledby="title-jeux">
           <div className="chapter-card">
-            <span className="eyebrow">Deux classiques · Une seule table</span>
-            <h2 id="title-jeux">Poker ou <em>Tarot français ?</em></h2>
-            <p className="chapter-lead">
-              Pas de paquet sous la main ou pas de jetons ? Basculez le tapis ci-dessous pour voir la table
-              s’adapter à votre soirée.
-            </p>
+            <span className="eyebrow">Trois jeux · Une seule table</span>
+            <h2 id="title-jeux">Choisissez <em>votre jeu.</em></h2>
+            <p className="chapter-lead">Sélectionnez un jeu pour l’afficher sur le tapis.</p>
             <div className="game-switcher" role="group" aria-label="Choisir le jeu affiché sur le tapis">
-              <button
-                type="button"
-                className={`mode-card${selectedMode === 'holdem' ? ' is-active' : ''}`}
-                data-mode="holdem"
-                aria-pressed={selectedMode === 'holdem'}
-                disabled={busyAnimating}
-                onClick={() => {
-                  setShowcaseMode('holdem');
-                  audio.playCardSlide(0);
-                }}
-              >
-                <strong>Texas Hold’em</strong>
-                <span>2 à 10 joueurs · Cartes, jetons ou les deux</span>
-              </button>
-              <button
-                type="button"
-                className={`mode-card${selectedMode === 'tarot' ? ' is-active' : ''}`}
-                data-mode="tarot"
-                aria-pressed={selectedMode === 'tarot'}
-                disabled={busyAnimating}
-                onClick={() => {
-                  setShowcaseMode('tarot');
-                  audio.playCardSlide(0);
-                }}
-              >
-                <strong>Tarot français</strong>
-                <span>3 à 5 joueurs · 78 cartes, Atouts, Excuse &amp; Chien</span>
-              </button>
+              {SHOWCASE_GAMES.map(({ mode, title, detail }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`mode-card${selectedMode === mode ? ' is-active' : ''}`}
+                  data-mode={mode}
+                  aria-pressed={selectedMode === mode}
+                  disabled={busyAnimating}
+                  onClick={() => {
+                    setShowcaseMode(mode);
+                    audio.playCardSlide(0);
+                  }}
+                >
+                  <strong>{title}</strong>
+                  <span>{detail}</span>
+                </button>
+              ))}
             </div>
             <div className="chapter-cta">
               <a className="btn btn-primary" href="#entre-amis">Jouer entre amis ↓</a>

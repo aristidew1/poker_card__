@@ -149,7 +149,7 @@ export function DealerCharacter3D({ deck, chips, onReady }) {
     const { arm, grip, yaw } = deal.pose;
     const sweep = chips.motionFor('pot');
     const lean = Math.max(deal.pose.lean, (sweep?.reach ?? 0) * 0.69);
-    const isTarot = showcaseMode.current === 'tarot';
+    const isHoldem = showcaseMode.current === 'holdem';
     const breath = (1 - arm) * Math.sin(elapsed * 1.35) * 0.002;
 
     rig.resetTorsoAndHead();
@@ -186,8 +186,8 @@ export function DealerCharacter3D({ deck, chips, onReady }) {
     rig.poseHandFingers('left', { curl: sweep ? 0.25 : 0.18, spread: 0.05, thumbCurl: 0.18 });
     scene.updateMatrixWorld(true);
 
-    rightWrist.set(isTarot ? -0.21 : -0.18, 0.159 + breath, -1.015);
-    leftWrist.set(isTarot ? 0.22 : 0.20, 0.158 + breath, -1.014 + arm * 0.018);
+    rightWrist.set(isHoldem ? -0.18 : -0.21, 0.159 + breath, -1.015);
+    leftWrist.set(isHoldem ? 0.20 : 0.22, 0.158 + breath, -1.014 + arm * 0.018);
     if (sweep) {
       leftWrist.x = THREE.MathUtils.lerp(leftWrist.x, sweep.contact.x + 0.02, sweep.reach);
       leftWrist.y = THREE.MathUtils.lerp(leftWrist.y, sweep.contact.y + 0.053, sweep.reach);
