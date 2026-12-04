@@ -51,6 +51,20 @@ abstract final class Speakeasy {
     );
     return base.copyWith(
       scaffoldBackgroundColor: background,
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          return states.contains(WidgetState.hovered) ||
+                  states.contains(WidgetState.dragged)
+              ? mint
+              : brass;
+        }),
+        thickness: const WidgetStatePropertyAll(8),
+        radius: const Radius.circular(999),
+        crossAxisMargin: 2,
+        trackVisibility: const WidgetStatePropertyAll(true),
+        trackColor: const WidgetStatePropertyAll(background),
+        trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
       textTheme: text.copyWith(
         displayLarge: text.displayLarge?.copyWith(fontFamily: serif),
         headlineMedium: text.headlineMedium?.copyWith(fontFamily: serif),
